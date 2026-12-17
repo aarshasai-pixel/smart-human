@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Stands in for the gcloud CLI inside the batch image, for the one command the pipeline runs:
+
+    gcloud auth application-default print-access-token
+
+smart-human/agent/lib/llm.py runs that command to get a token for Vertex AI. The image has no gcloud CLI, so this
+prints the same thing from the pod's own credentials (workload identity or GOOGLE_APPLICATION_CREDENTIALS), and
+llm.py stays unchanged. Any other gcloud command is refused.
+"""
+import sys
+
+if sys.argv[1:] != ["auth", "application-default", "print-access-token"]:
+    sys.exit("this image's gcloud only supports: gcloud auth application-default print-access-token")
+try:
+    import google.auth
+    import google.auth.transport.requests
+    creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    creds.refresh(google.auth.transport.requests.Request())
+except Exception as e:  # noqa: BLE001
+    sys.exit(f"no application default credentials: {e}")
+print(creds.token)

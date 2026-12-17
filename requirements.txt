@@ -1,0 +1,8 @@
+regex
+google-auth>=2.30
+requests>=2.31
+google-cloud-bigquery>=3.25
+google-cloud-storage>=2.18
+google-cloud-firestore>=2.19
+google-cloud-tasks>=2.16
+gunicorn>=22
