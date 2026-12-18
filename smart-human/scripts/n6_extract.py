@@ -1,6 +1,6 @@
 """N6 Read documents, part 2 (LLM + code checks): key fields from every document that is not a bank statement.
 
-Usage (from instinct-ai/build): python3 smart-human/scripts/n6_extract.py <run_dir> [--max-usd 3] [--dry-run] [--only D012,D013]
+Usage (from the repository root): python3 smart-human/scripts/n6_extract.py <run_dir> [--max-usd 3] [--dry-run] [--only D012,D013]
 Reads  <run_dir>/n6/documents.json and n6/text/, <run_dir>/_private/identity.json (names to mask)
 Writes <run_dir>/n6/doc_facts.json   per document: kind, fields, checks, grade
 Decisions (part 1, N6.2/N6.5/N6.7): the LLM reads a layout code does not know; code accepts a field only if its number or date

@@ -2,7 +2,7 @@
 
 **Version:** 1.0 · 1 December 2026
 **Owner:** Anvesh (GoodScore) · **Prepared with:** Claude
-**Reader:** an LLM agent with access to the `instinct-ai` folder. Read this whole file before starting.
+**Reader:** an LLM agent with access to this repository. Read this whole file before starting.
 **Companion document (given separately):** *SMS Template Parameters*, the field nomenclature. Where this spec and that document differ, this spec wins only on the additions in section 4.
 
 ---
@@ -44,7 +44,7 @@ You do not decide what is user-facing. Every template you create is a `candidate
 
 ## 3. Inputs and where things are
 
-All paths are relative to `chat-service/instinct-ai/build/` unless stated otherwise.
+All paths are relative to the repository root unless stated otherwise.
 
 | What | Where | Notes |
 | --- | --- | --- |

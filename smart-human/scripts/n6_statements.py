@@ -1,7 +1,7 @@
 """N6 part 1b: bank statements from any bank. Code reads with a layout spec; the LLM writes a spec only for a layout no stored
 spec reads; code accepts a spec only when the balance chain closes.
 
-Usage (from instinct-ai/build): python3 smart-human/scripts/n6_statements.py <run_dir> [--llm] [--max-usd 1] [--model ...] [--force-learn D037]
+Usage (from the repository root): python3 smart-human/scripts/n6_statements.py <run_dir> [--llm] [--max-usd 1] [--model ...] [--force-learn D037]
 Reads  <run_dir>/n6/documents.json, n6/text/<doc>.txt (from n6_docs.py), <run_dir>/_private/identity.json (names to mask)
        data/smart-human/templates/statement_layouts_v1.jsonl (learned layout specs, shared across users; no personal data)
 Writes <run_dir>/n6/statement_txns.jsonl (rewritten: rows of every statement read), n6/documents.json (kind/grade updated),

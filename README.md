@@ -1,7 +1,7 @@
-# docs-service: profile building
+# smart-human
 
-The smart-human profile pipeline, from ingestion (N1) to the built profile (N9), moved unchanged from
-`instinct-ai/build`. Node scripts, checks and shared data are the same as the source.
+Profile building, from ingestion (N1) to the built profile (N9). Node scripts, checks and shared data match
+the pipeline that lived in `instinct-ai/build`.
 
 ## Two APIs: facts, then profile
 
@@ -171,7 +171,7 @@ a user with a 1 GB zip of mail needs about 2-4 GB.
 ## Single user (local)
 
 ```bash
-cd docs-service
+# from the repository root
 python3 smart-human/run_user_v2.py <uid> --as-of YYYY-MM-DD [--llm --max-usd 5]
 ```
 Reads `data/smart-human/users/<uid>/`, writes `runs/smart-human/v2/<uid>/`. Needs `pdftotext`/`pdfinfo` (poppler)

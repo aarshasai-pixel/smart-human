@@ -1,6 +1,6 @@
 """N7 Counterparties and categories: the identification ladder for every ledger row.
 
-Usage (from instinct-ai/build):
+Usage (from the repository root):
   python3 smart-human/scripts/n7_counterparties.py <run_dir>                 # code steps only; writes the LLM queue
   python3 smart-human/scripts/n7_counterparties.py <run_dir> --llm --max-usd 1   # also asks the LLM for queued business names
 Reads  n5/ledger.jsonl, n8/bureau.json, n3/identity_summary.json + _private/identity.json, the sender registry,

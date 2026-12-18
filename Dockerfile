@@ -1,4 +1,4 @@
-# docs-service profile building: one image, two APIs. Build from docs-service/: docker build -t sh-profile .
+# smart-human: one image, two APIs. From the repository root: docker build -t smart-human .
 #   SH_SERVICE=facts     facts API: POST /v1/facts (raw data -> facts; queues a profile task per user), GET /v1/facts/<id>
 #   SH_SERVICE=profile   profile API: POST /v1/profile (called by Cloud Tasks; facts -> profile)        (the default)
 # The facts job can also run on its own: python batch/run_facts.py --batch-id ... --users-file ... --collect

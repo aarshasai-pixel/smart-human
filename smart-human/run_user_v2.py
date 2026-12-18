@@ -1,6 +1,6 @@
 """One command for the smart-human profile pipeline, N1 -> N9 (reference implementation, 1 Dec 2026).
 
-Usage (from instinct-ai/build):
+Usage (from the repository root):
   python3 smart-human/run_user_v2.py <uid> --as-of YYYY-MM-DD [--out runs/smart-human/v2]
          [--sheet <xlsx> --emails <eml_dir> --unlocked <dir> --received YYYY-MM-DD]   # import a new export first (N1 readers)
          [--llm --max-usd 5]                                                         # also run the paid LLM steps

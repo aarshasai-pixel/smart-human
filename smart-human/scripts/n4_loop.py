@@ -1,6 +1,6 @@
 """N4 template learning loop: an LLM writes a template for each group of unread money SMS; code validates it.
 
-Usage (from instinct-ai/build):
+Usage (from the repository root):
   python3 smart-human/scripts/n4_loop.py <run_dir> [--max-usd 3] [--per-call 6] [--model claude-sonnet-4-5] [--dry-run]
 Reads   <run_dir>/n4/loop_queue.jsonl, <run_dir>/n3/messages.jsonl, <run_dir>/_private/identity.json,
         the team library (for overlap), SMS_TEMPLATE_BUILD_SPEC.md sections 6.1-6.3 (field rules, given to the LLM verbatim)
