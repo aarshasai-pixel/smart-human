@@ -17,11 +17,23 @@ import traceback
 from smart_human.pipeline.context import NodeContext, NodeError
 
 _SPAWN = multiprocessing.get_context("spawn")
+_LIVE = set()  # process groups of the children this process started and has not seen end
+
+
+def _stop_children(signum, _frame):
+    """SIGTERM in a child: kill the children it started (each in its own process group), then exit."""
+    for pid in list(_LIVE):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    os._exit(128 + signum)
 
 
 def _child(target, args, cwd, log_path):
     """In the child: own process group, output to the log file, then the work. Exit code 0 ok, 1 failed."""
     os.setsid()
+    signal.signal(signal.SIGTERM, _stop_children)  # being stopped stops what this process started, too
     fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
     os.dup2(fd, 1)
     os.dup2(fd, 2)
@@ -54,6 +66,14 @@ def run_isolated(target, args, log_path, cwd=None, timeout=None, tick=None, tick
     seconds while it runs; if it returns False the child is killed (another worker took the job over)."""
     p = _SPAWN.Process(target=_child, args=(target, args, cwd, log_path), daemon=False)
     p.start()
+    _LIVE.add(p.pid)
+    try:
+        return _watch(p, timeout, tick, tick_every)
+    finally:
+        _LIVE.discard(p.pid)
+
+
+def _watch(p, timeout, tick, tick_every):
     t0, last_tick, killed = time.time(), time.time(), False
     timed_out = False
     while True:
@@ -71,13 +91,21 @@ def run_isolated(target, args, log_path, cwd=None, timeout=None, tick=None, tick
             except Exception:  # noqa: BLE001  (a missed heartbeat is not fatal; the next one may succeed)
                 traceback.print_exc()
         if killed:
-            try:
-                os.killpg(p.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            p.join()
+            _kill(p)
             break
     return (p.exitcode if not killed else -9), timed_out
+
+
+def _kill(p):
+    """SIGTERM to the child's process group (the child then kills the children it started), SIGKILL after 10 s."""
+    for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, None)):
+        try:
+            os.killpg(p.pid, sig)
+        except ProcessLookupError:
+            break
+        p.join(wait)
+        if p.exitcode is not None:
+            break
 
 
 def summarize(log_path, code, timed_out, timeout, secs):
