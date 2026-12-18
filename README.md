@@ -189,17 +189,22 @@ naming the missing ones, instead of starting half-configured.
 
 - Facts service: Cloud Run "CPU always allocated" and at least 1 minimum instance (it answers 202 and works in
   background threads), request timeout 120 s is enough.
-- Profile service: request timeout 1800 s; Cloud Tasks calls it with the OIDC token of `SH_TASKS_SA`.
+- Profile service: request timeout 1800 s; Cloud Tasks calls it with the OIDC token of `SH_TASKS_SA`, audience
+  `SH_PROFILE_AUDIENCE` (the service's base URL).
+- Callers are checked by Cloud Run IAM, not by the app (`SH_AUTH=none` in the image): Cloud Run verifies the token
+  and does not pass a usable one on, so an in-app check would reject every request. Grant `roles/run.invoker` only
+  to `SH_TASKS_SA` on both services and to the callers of `POST /v1/facts`; requests without it get 403 from Cloud
+  Run. `/healthz` is for the container's own probes; Cloud Run does not route paths ending in `z` from outside.
 
 Before the first prod deploy (project `rupiseva`), create what the `prod` stage names, or change the names there:
 bucket `gs://goodscore-smart-human-prod`; queue `smart-human-profile` (command above); service account
 `smart-human@rupiseva.iam.gserviceaccount.com` running both services, with BigQuery data editor + job user, Storage
 object admin on the bucket, Datastore user, Vertex AI user, Cloud Tasks enqueuer, Service Account User on itself,
-read access to the SMS table, and Cloud Run invoker on `smart-human-profile`; BigQuery dataset `smart_human`
+read access to the SMS table, and Cloud Run invoker on both services; BigQuery dataset `smart_human`
 (asia-south1), then `batch/views.sql` (replace `PROJECT`) and `python batch/seed_library.py --src .` from this
-repository. Two values are left empty in the `prod` stage on purpose, and the facts service will not start until
-they are set: `SH_SMS_TABLE` (the live SMS table, same columns as the 10K dump) and `SH_FACTS_CALLERS` (who may call
-`POST /v1/facts`). `SH_EMAILS`/`SH_UNLOCKED` are optional (a request can also name them).
+repository. One value is left empty in the `prod` stage on purpose, and the facts service will not start until
+it is set: `SH_SMS_TABLE` (the live SMS table, same columns as the 10K dump). Who may call `POST /v1/facts` is set
+with Cloud Run invoker on `smart-human-facts`. `SH_EMAILS`/`SH_UNLOCKED` are optional (a request can also name them).
 
 ## Single user (local)
 

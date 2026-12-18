@@ -50,8 +50,10 @@ ENV PYTHONUNBUFFERED=1 \
     SH_PROFILE_COLLECTION=smartHumanProfiles \
     SH_FACTS_RUNS=smartHumanFactsRuns \
     SH_FACTS_RUNS_STORE=firestore \
-    # who may call: Google OIDC tokens, checked in the app
-    SH_AUTH=oidc \
+    # who may call: Cloud Run IAM checks the caller's Google token before a request reaches the container, and does
+    # not pass a usable token on, so the app's own check is off. Grant roles/run.invoker only to SH_TASKS_SA (both
+    # services) and to whoever may call the facts API. (SH_AUTH=oidc is for hosts without such a check in front.)
+    SH_AUTH=none \
     # hand-off from facts to profile: Cloud Tasks, first call 5 s after the facts are saved
     SH_ENQUEUE=tasks \
     SH_TASKS_DELAY=5 \
@@ -84,34 +86,34 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 CMD ["batch/serve.sh"]
 
 # ------------------------------------------------------------------------------------------------------- staging
-# Project goodscore-stage. These are the values the staging end-to-end run used (batch tunnel-0fdQ-2026-12-17).
-# Cloud Run services are expected as smart-human-facts and smart-human-profile in asia-south1 (URL hash lvtccjnlha).
+# Project goodscore-stage. These are the values of the deployed staging services (end-to-end run
+# cloudrun-stage3-0fdQ-2026-12-18): Cloud Run smart-human-facts and smart-human-profile in asia-south1 (URL hash
+# lvtccjnlha), running as the compute default service account.
 FROM base AS staging
 ENV SH_ENV=staging \
     GOOGLE_CLOUD_PROJECT=goodscore-stage \
     BQ_PROJECT=goodscore-stage \
     SH_VERTEX_PROJECT=goodscore-stage \
     SH_BLOBS=gs://goodscore-profile-stage/smart-human/blobs \
-    # SMS: the 10K-user dump the pipeline was built and tested on
-    SH_SMS_TABLE=rupiseva.money_agent_data.select_10K_users_raw_sms_dump \
+    # SMS: test users copied from the prod 10K-user dump (the staging service account cannot read prod tables)
+    SH_SMS_TABLE=goodscore-stage.smart_human_test.raw_sms \
     SH_EMAILS=gs://goodscore-profile-stage/smart-human/raw/emails/{user_id}/ \
     SH_UNLOCKED=gs://goodscore-profile-stage/smart-human/raw/unlocked/{user_id}/ \
     SH_TASKS_QUEUE=projects/goodscore-stage/locations/asia-south1/queues/smart-human-profile \
     SH_PROFILE_URL=https://smart-human-profile-lvtccjnlha-el.a.run.app/v1/profile \
-    SH_TASKS_SA=102679378158-compute@developer.gserviceaccount.com \
-    SH_FACTS_AUDIENCE=https://smart-human-facts-lvtccjnlha-el.a.run.app \
-    SH_FACTS_CALLERS=102679378158-compute@developer.gserviceaccount.com
+    SH_PROFILE_AUDIENCE=https://smart-human-profile-lvtccjnlha-el.a.run.app \
+    SH_TASKS_SA=102679378158-compute@developer.gserviceaccount.com
 
 # ---------------------------------------------------------------------------------------------------------- prod
 # Project rupiseva (the GoodScore production project; its Cloud Run URL hash is zn6mbtczxq).
 # Resources this expects (create them before the first deploy, or change the names here):
 #   bucket gs://goodscore-smart-human-prod, queue smart-human-profile (asia-south1),
 #   service account smart-human@rupiseva.iam.gserviceaccount.com (runs both services; the queue signs with it),
-#   Cloud Run services smart-human-facts and smart-human-profile (asia-south1),
+#   Cloud Run services smart-human-facts and smart-human-profile (asia-south1), roles/run.invoker on both for that
+#   service account, and on smart-human-facts for whoever calls POST /v1/facts,
 #   BigQuery dataset smart_human (asia-south1): batch/views.sql, then batch/seed_library.py.
-# TO FILL (left empty on purpose; the facts service will not start until they are set):
+# TO FILL (left empty on purpose; the facts service will not start until it is set):
 #   SH_SMS_TABLE       the live SMS table (same columns as the 10K dump: user_id, sender_id, sms_txn_timestamp_ist, ...)
-#   SH_FACTS_CALLERS   service account(s) allowed to call POST /v1/facts (comma-separated)
 # Optional: SH_EMAILS / SH_UNLOCKED, the prod email export and unlocked PDFs (gs://...{user_id}...); without them a
 # user's facts come from SMS and the app APIs only, unless the request names them.
 FROM base AS prod
@@ -123,6 +125,5 @@ ENV SH_ENV=prod \
     SH_SMS_TABLE= \
     SH_TASKS_QUEUE=projects/rupiseva/locations/asia-south1/queues/smart-human-profile \
     SH_PROFILE_URL=https://smart-human-profile-zn6mbtczxq-el.a.run.app/v1/profile \
-    SH_TASKS_SA=smart-human@rupiseva.iam.gserviceaccount.com \
-    SH_FACTS_AUDIENCE=https://smart-human-facts-zn6mbtczxq-el.a.run.app \
-    SH_FACTS_CALLERS=
+    SH_PROFILE_AUDIENCE=https://smart-human-profile-zn6mbtczxq-el.a.run.app \
+    SH_TASKS_SA=smart-human@rupiseva.iam.gserviceaccount.com
