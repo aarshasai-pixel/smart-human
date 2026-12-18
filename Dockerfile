@@ -7,7 +7,7 @@
 #     SH_SERVICE=facts     POST /v1/facts, GET /v1/facts/<batch_id>  raw data -> facts, then one profile task per user
 #     SH_SERVICE=profile   POST /v1/profile (called by Cloud Tasks)   facts -> profile (default)
 #
-# batch/serve.sh refuses to start (exit 78) and names what is missing if a required setting is empty, so a value that
+# The service refuses to start (exit 78) and names what is missing if a required setting is empty, so a value that
 # still has to be filled in (see "TO FILL" below) stops the rollout instead of failing users one by one.
 # Any setting can still be overridden at deploy time (Cloud Run --set-env-vars, a k8s env block).
 
@@ -22,24 +22,20 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY smart-human ./smart-human
-COPY batch ./batch
-# llm.py gets its Vertex AI token from `gcloud auth application-default print-access-token`; this stand-in answers that
-# one command from the service account the container runs as, so the image needs no gcloud CLI.
-RUN install -m 0755 batch/gcloud /usr/local/bin/gcloud
+COPY smart_human ./smart_human
 
 # Run as a non-root user. Scratch space (one folder per user per stage, removed after) lives in /scratch: give it a
 # disk-backed volume in k8s (emptyDir), see README "Sizing". The shared libraries are not in the image: they live in
-# BigQuery only (load once with batch/seed_library.py).
+# BigQuery only (load once with python -m smart_human.tools.seed_library).
 RUN useradd --system --uid 10001 --home-dir /scratch app \
  && mkdir -p /scratch \
  && chown app /scratch
 USER app
 
-# Settings that are the same everywhere. These are the values the code already defaults to, written out so the image
-# says what it runs with.
+# Settings that are the same everywhere (smart_human/config.py reads them; the README explains each).
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app \
     PORT=8080 \
     SH_WORK=/scratch \
     # storage: nodes talk through BigQuery, the profile goes to Firestore
@@ -65,7 +61,7 @@ ENV PYTHONUNBUFFERED=1 \
     SH_RUN_URL=https://{}-zn6mbtczxq-el.a.run.app/ \
     SH_USER_DETAILS_URL=https://getuserdetailsbyphone-zn6mbtczxq-el.a.run.app/ \
     SH_LOAN_OFFERS_URL=https://personal-loan.goodscore.io/loan/offers/get \
-    # facts job sizing: 2 scripts at once, 4 users per group, save every 50 users, 2 h per script at most
+    # facts job sizing: 2 nodes at once, 4 users per group, save every 50 users, 2 h per node at most
     SH_PARALLEL=2 \
     SH_GROUP=4 \
     SH_FLUSH_USERS=50 \
@@ -83,7 +79,7 @@ ENV PYTHONUNBUFFERED=1 \
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/healthz' % os.environ.get('PORT', '8080'), timeout=4)"
-CMD ["batch/serve.sh"]
+CMD ["python", "-m", "smart_human.api.serve"]
 
 # ------------------------------------------------------------------------------------------------------- staging
 # Project goodscore-stage. These are the values of the deployed staging services (end-to-end run
@@ -111,7 +107,7 @@ ENV SH_ENV=staging \
 #   service account smart-human@rupiseva.iam.gserviceaccount.com (runs both services; the queue signs with it),
 #   Cloud Run services smart-human-facts and smart-human-profile (asia-south1), roles/run.invoker on both for that
 #   service account, and on smart-human-facts for whoever calls POST /v1/facts,
-#   BigQuery dataset smart_human (asia-south1): batch/views.sql, then batch/seed_library.py.
+#   BigQuery dataset smart_human (asia-south1): smart_human/storage/views.sql, then python -m smart_human.tools.seed_library --src .
 # TO FILL (left empty on purpose; the facts service will not start until it is set):
 #   SH_SMS_TABLE       the live SMS table (same columns as the 10K dump: user_id, sender_id, sms_txn_timestamp_ist, ...)
 # Optional: SH_EMAILS / SH_UNLOCKED, the prod email export and unlocked PDFs (gs://...{user_id}...); without them a
