@@ -25,10 +25,13 @@ from profile_pipeline import paths
 
 IST = timezone(timedelta(hours=5, minutes=30))
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
-SMS_TABLE = "rupiseva.money_agent_data.select_10K_users_raw_sms_dump"
-SMS_WINDOW = ("2026-04-01 00:00:00", "2026-10-01 00:00:00")  # the SMS every user is analysed on: 1 April to 30 September 2026 (start included, end excluded)
-G = "https://goodscore-zn6mbtczxq-el.a.run.app/users/"
-RUN = "https://{}-zn6mbtczxq-el.a.run.app/"
+# Environment-specific sources come from the environment (the image sets them); the defaults are the values this
+# reader has always used, so a run with nothing set behaves exactly as before.
+SMS_TABLE = os.environ.get("SH_SMS_TABLE") or "rupiseva.money_agent_data.select_10K_users_raw_sms_dump"
+SMS_WINDOW = (os.environ.get("SH_SMS_START") or "2026-04-01 00:00:00",
+              os.environ.get("SH_SMS_END") or "2026-10-01 00:00:00")  # default: 1 April to 30 September 2026 (start included, end excluded)
+G = os.environ.get("SH_USERS_API") or "https://goodscore-zn6mbtczxq-el.a.run.app/users/"
+RUN = os.environ.get("SH_RUN_URL") or "https://{}-zn6mbtczxq-el.a.run.app/"
 # api name -> (url, id key, file name in chat_api_<date>/ as the older API dumps named it)
 APIS = {
     "credit_report": (RUN.format("getcreditreportv3"), "userId", "credit_report.json"),
@@ -38,7 +41,7 @@ APIS = {
     "score_trend": (G + "get-credit-report/", "user_id", "score_trend.json"),
     "score_changes": (G + "report-changes/", "user_id", "score_changes.json"),
     "score_plan": (G + "get-score-improvement-plan-v3/", "user_id", "score_plan.json"),
-    "loan_offers": ("https://personal-loan.goodscore.io/loan/offers/get", "userId", "loan_offers.json"),
+    "loan_offers": (os.environ.get("SH_LOAN_OFFERS_URL") or "https://personal-loan.goodscore.io/loan/offers/get", "userId", "loan_offers.json"),
 }
 
 
@@ -323,7 +326,7 @@ def main():
     ap.add_argument("--sms-start")
     ap.add_argument("--sms-end")
     ap.add_argument("--sms-table", default=SMS_TABLE)
-    ap.add_argument("--bq-project", default=os.environ.get("BQ_PROJECT", "goodscore-stage"))
+    ap.add_argument("--bq-project", default=os.environ.get("BQ_PROJECT") or "goodscore-stage")
     ap.add_argument("--emails")
     ap.add_argument("--unlocked")
     ap.add_argument("--no-sms", action="store_true")

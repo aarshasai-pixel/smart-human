@@ -6,10 +6,10 @@ which is deleted with the user's data. N8A merges them with the credit report an
 
 No function here does work at import time; `fetch_user_details` takes the POST function so tests need no network.
 """
-import json, re
+import json, os, re
 from datetime import date, datetime
 
-URL = "https://getuserdetailsbyphone-zn6mbtczxq-el.a.run.app/"
+URL = os.environ.get("SH_USER_DETAILS_URL") or "https://getuserdetailsbyphone-zn6mbtczxq-el.a.run.app/"
 PAN_RE = re.compile(r"(?<![A-Z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Z0-9])")
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 PAN_KEYS = ("panNumber", "pan_number", "pan", "PAN")

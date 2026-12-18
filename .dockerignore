@@ -1,2 +1,13 @@
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+data/
+runs/
+**/users/
 **/__pycache__
 **/*.pyc
+*.db
+.env
+**/.env

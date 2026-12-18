@@ -112,13 +112,16 @@ The facts job's service account needs `roles/cloudtasks.enqueuer` on the queue a
 | Facts API: workers per pod, request store, stale claim, attempts | `SH_FACTS_SLOTS`, `SH_FACTS_RUNS` (Firestore collection), `SH_FACTS_STALE`, `SH_FACTS_ATTEMPTS` | 1, `smartHumanFactsRuns`, 600, 3 |
 | Facts API callers | `SH_FACTS_AUDIENCE`, `SH_FACTS_CALLERS` (service account emails) | - |
 | Default email export / unlocked PDFs | `SH_EMAILS`, `SH_UNLOCKED` (gs:// with `{user_id}`) | - |
+| SMS table, and the project its BigQuery query runs in | `SH_SMS_TABLE`, `BQ_PROJECT` | the 10K-user dump, `goodscore-stage` |
+| SMS window (transaction time, IST; end excluded) | `SH_SMS_START`, `SH_SMS_END` (or per request `sms_start`/`sms_end`) | 2026-04-01 to 2026-10-01 |
+| GoodScore app APIs read for a user | `SH_USERS_API`, `SH_RUN_URL` (`{}` = function name), `SH_USER_DETAILS_URL`, `SH_LOAN_OFFERS_URL` | production services |
 | Hand-off | `--enqueue` / `SH_ENQUEUE` | `tasks` |
 | Cloud Tasks queue, profile URL, OIDC service account, audience | `SH_TASKS_QUEUE` (`projects/<p>/locations/<l>/queues/<q>`), `SH_PROFILE_URL` (`https://…/v1/profile`), `SH_TASKS_SA`, `SH_PROFILE_AUDIENCE` | audience = URL |
-| Wait before the queue first calls the profile API | `SH_TASKS_DELAY` (seconds) | 0 |
+| Wait before the queue first calls the profile API | `SH_TASKS_DELAY` (seconds) | 0 (5 in the image) |
 | Profile service: store, blobs, sink, auth, workers | `SH_BACKEND`, `SH_BLOBS`, `SH_PROFILES`, `SH_AUTH`, `SH_PROFILE_WORKERS` | `bq`, -, `firestore`, `oidc`, 2 |
 | BigQuery dataset / location | `SH_BQ_DATASET`, `SH_BQ_LOCATION` | `smart_human`, `asia-south1` |
 | Firestore collection for profiles | `SH_PROFILE_COLLECTION` | `smartHumanProfiles` |
-| Vertex AI project / location (LLM steps) | `SH_VERTEX_PROJECT`, `SH_VERTEX_LOCATION` | `goodscore-stage`, `global` (read by `llm.py`) |
+| Vertex AI project / location / model (LLM steps) | `SH_VERTEX_PROJECT`, `SH_VERTEX_LOCATION`, `SH_MODEL` | `goodscore-stage`, `global`, `gemini-3.1-flash-lite` (read by `llm.py`) |
 | Scratch folder (disk-backed volume) | `SH_WORK` | `/scratch` in the image |
 | Inputs | `--inputs` | folder or `gs://` prefix with one `<uid>/` folder per user, laid out as N1 expects (`sms.jsonl`, `emails.jsonl`, `attachments/…`, `unlocked/…`, credit data) |
 
@@ -167,6 +170,36 @@ Sizing (measured locally): one user takes about 16 s without LLM steps, about 25
 rows while being read from disk, so a large mail export does not have to fit in memory (a 600 MB file: 67 MB).
 Scratch disk: about `--group` x (user's inputs and outputs, unzipped) + the rows of up to `--flush` users;
 a user with a 1 GB zip of mail needs about 2-4 GB.
+
+## Image and deploy
+
+`Dockerfile` builds one image with every setting written in it: a `base` stage with what is the same everywhere,
+then a `staging` and a `prod` stage with each environment's projects, bucket, queue, URLs and service accounts.
+
+```bash
+docker build -t smart-human:prod .                       # prod (default target)
+docker build -t smart-human:staging --target staging .   # staging
+```
+
+Deploy the image twice per environment, as `smart-human-facts` (`SH_SERVICE=facts`) and `smart-human-profile`
+(`SH_SERVICE=profile`), in asia-south1. The URLs in the Dockerfile assume those Cloud Run names. Anything can still be
+overridden at deploy time. The container runs as a non-root user and writes only to `/scratch` (give it a
+disk-backed volume, see Sizing). `batch/serve.sh` checks the settings each service needs and exits with code 78,
+naming the missing ones, instead of starting half-configured.
+
+- Facts service: Cloud Run "CPU always allocated" and at least 1 minimum instance (it answers 202 and works in
+  background threads), request timeout 120 s is enough.
+- Profile service: request timeout 1800 s; Cloud Tasks calls it with the OIDC token of `SH_TASKS_SA`.
+
+Before the first prod deploy (project `rupiseva`), create what the `prod` stage names, or change the names there:
+bucket `gs://goodscore-smart-human-prod`; queue `smart-human-profile` (command above); service account
+`smart-human@rupiseva.iam.gserviceaccount.com` running both services, with BigQuery data editor + job user, Storage
+object admin on the bucket, Datastore user, Vertex AI user, Cloud Tasks enqueuer, Service Account User on itself,
+read access to the SMS table, and Cloud Run invoker on `smart-human-profile`; BigQuery dataset `smart_human`
+(asia-south1), then `batch/views.sql` (replace `PROJECT`) and `python batch/seed_library.py --src .` from this
+repository. Two values are left empty in the `prod` stage on purpose, and the facts service will not start until
+they are set: `SH_SMS_TABLE` (the live SMS table, same columns as the 10K dump) and `SH_FACTS_CALLERS` (who may call
+`POST /v1/facts`). `SH_EMAILS`/`SH_UNLOCKED` are optional (a request can also name them).
 
 ## Single user (local)
 

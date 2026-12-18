@@ -1,8 +1,9 @@
-regex
-google-auth>=2.30
-requests>=2.31
-google-cloud-bigquery>=3.25
-google-cloud-storage>=2.18
-google-cloud-firestore>=2.19
-google-cloud-tasks>=2.16
-gunicorn>=22
+# Pinned to the versions the staging end-to-end run and the image checks used. Upgrade deliberately.
+regex==2026.12.10
+google-auth==2.63.7
+requests==2.34.2
+google-cloud-bigquery==3.47.2
+google-cloud-storage==3.18.2
+google-cloud-firestore==2.34.3
+google-cloud-tasks==2.26.0
+gunicorn==27.0.1
