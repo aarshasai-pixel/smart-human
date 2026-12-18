@@ -1,0 +1,34 @@
+# Staging (project goodscore-stage). Read when APP_ENV=staging. No secrets here: see config/__init__.py.
+# Cloud Run services smart-human-facts and smart-human-profile, asia-south1 (URL hash lvtccjnlha), running as the
+# compute default service account.
+
+[gcp]
+project = "goodscore-stage"          # BigQuery, GCS, Firestore, Cloud Tasks and Vertex AI all live here
+
+[sources]
+# test users copied from the prod 10K-user dump (the staging service account cannot read prod tables)
+sms_table = "goodscore-stage.smart_human_test.raw_sms"
+sms_start = "2026-04-01 00:00:00"    # default SMS window (IST); a request can set its own
+sms_end   = "2026-10-01 00:00:00"
+emails    = "gs://goodscore-profile-stage/smart-human/raw/emails/{user_id}/"
+unlocked  = "gs://goodscore-profile-stage/smart-human/raw/unlocked/{user_id}/"
+
+[storage]
+blobs = "gs://goodscore-profile-stage/smart-human/blobs"   # PDFs and zips the nodes pass on
+
+[profile_queue]
+queue           = "projects/goodscore-stage/locations/asia-south1/queues/smart-human-profile"
+profile_url     = "https://smart-human-profile-lvtccjnlha-el.a.run.app/v1/profile"
+service_account = "102679378158-compute@developer.gserviceaccount.com"   # signs the queue's calls
+
+[llm]
+model = "gemini-3.1-flash-lite"
+
+[facts]
+parallel    = 2     # nodes running at once in one facts request
+group       = 4     # users read from BigQuery together (>= parallel)
+flush_users = 50    # users' output saved together; a crash loses at most this many users' current stage
+slots       = 1     # facts requests one instance runs at once
+
+[profile]
+workers = 2         # gunicorn processes (each 2 threads)

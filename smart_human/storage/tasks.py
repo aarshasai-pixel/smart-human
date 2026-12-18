@@ -5,10 +5,10 @@ The task body (JSON, POST to the profile service's /v1/profile):
    "manifest_sha": hash over the facts files, "files": {logical path: sha256}}
 The profile service reads those files from BigQuery, checks each sha256, and builds the profile.
 
-  tasks      Cloud Tasks (production), from the settings: tasks_queue (projects/<p>/locations/<l>/queues/<q>),
-             profile_url (the profile service's https URL ending in /v1/profile), tasks_sa (the service account
-             whose OIDC token the queue attaches), profile_audience (token audience, default profile_url),
-             tasks_delay (seconds the queue waits before the first call).
+  tasks      Cloud Tasks (production), from the config file's [profile_queue]: queue
+             (projects/<p>/locations/<l>/queues/<q>), profile_url (the profile service's https URL ending in
+             /v1/profile), service_account (whose OIDC token the queue attaches; its audience is the service URL).
+             The queue waits config.TASK_DELAY_S seconds before the first call.
              The task is named from the batch, user and manifest, so queuing it twice (a rerun) is a no-op.
   <url>      an http(s):// URL: calls the service directly and waits (local runs and tests).
   none       queues nothing (build profiles later, e.g. with python -m smart_human.tools.run_local).
@@ -48,9 +48,10 @@ class CloudTasks:
     def __init__(self, queue, url, sa, audience=None, delay=0.0):
         from google.cloud import tasks_v2
         self.queue, self.url, self.sa = queue, url, sa
-        missing = [k for k, v in (("SH_TASKS_QUEUE", self.queue), ("SH_PROFILE_URL", self.url), ("SH_TASKS_SA", self.sa)) if not v]
+        missing = [k for k, v in (("profile_queue.queue", self.queue), ("profile_queue.profile_url", self.url),
+                                               ("profile_queue.service_account", self.sa)) if not v]
         if missing:
-            raise ConfigError("enqueue=tasks needs " + ", ".join(missing) + " (or use SH_ENQUEUE=none / an http(s):// URL)")
+            raise ConfigError("enqueue=tasks needs " + ", ".join(missing) + " (or, locally, local.handoff = none / an http(s):// URL)")
         self.audience = audience or self.url
         self.delay = float(delay or 0)
         self.client = tasks_v2.CloudTasksClient()
@@ -81,11 +82,12 @@ class CloudTasks:
 
 def enqueuer(s):
     """The hand-off the settings name (s.enqueue): tasks, an http(s):// URL, or none."""
+    from smart_human.config import TASK_DELAY_S
     spec = s.enqueue
     if spec == "tasks":
-        return CloudTasks(s.tasks_queue, s.profile_url, s.tasks_sa, s.profile_audience, s.tasks_delay)
+        return CloudTasks(s.tasks_queue, s.profile_url, s.tasks_sa, s.profile_audience, TASK_DELAY_S)
     if spec.startswith(("http://", "https://")):
         return HttpTasks(spec)
     if spec == "none":
         return NoTasks()
-    raise ConfigError(f"unknown SH_ENQUEUE {spec!r}: tasks, an http(s):// URL of the profile service, or none")
+    raise ConfigError(f"unknown local.handoff {spec!r}: tasks, an http(s):// URL of the profile service, or none")

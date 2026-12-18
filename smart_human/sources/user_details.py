@@ -9,7 +9,7 @@ No function here does work at import time; `fetch_user_details` takes the POST f
 import json, re
 from datetime import date, datetime
 
-URL = "https://getuserdetailsbyphone-zn6mbtczxq-el.a.run.app/"  # default; the collector passes settings.user_details_url
+URL = "https://getuserdetailsbyphone-zn6mbtczxq-el.a.run.app/"  # production service; staging reads it too
 PAN_RE = re.compile(r"(?<![A-Z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Z0-9])")
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 PAN_KEYS = ("panNumber", "pan_number", "pan", "PAN")

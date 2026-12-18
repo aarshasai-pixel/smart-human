@@ -1,6 +1,6 @@
 """Where the finished profile goes after n9_render: Firestore (default), a folder, or nowhere.
 
-Firestore: collection settings.profile_collection (default smartHumanProfiles), one document per user:
+Firestore: collection config.PROFILE_COLLECTION (smartHumanProfiles), one document per user:
   {user_id, batch_id, as_of, facts_sha, profile_md, profile_json (string), updated_at}
 facts_sha is the manifest of the facts the profile was built from; done() uses it so a repeated task is not rebuilt.
 The profile is also in BigQuery (node_n9_build_profile, node_n9_render) with every other node output.
@@ -49,9 +49,9 @@ class DirSink:
 
 
 class FirestoreSink:
-    def __init__(self, collection=None):
+    def __init__(self, collection=None, project=None):
         from google.cloud import firestore
-        self.db = firestore.Client()
+        self.db = firestore.Client(project=project or None)
         self.col = collection or "smartHumanProfiles"
 
     def save(self, uid, batch_id, as_of, ws, facts_sha=None):
@@ -79,9 +79,11 @@ class FirestoreSink:
         return d.get("batch_id") == batch_id and d.get("facts_sha") == facts_sha
 
 
-def profile_sink(spec, collection=None):
+def profile_sink(spec, project=None):
+    """firestore (collection config.PROFILE_COLLECTION in project), dir:<folder>, or none."""
     if spec == "firestore":
-        return FirestoreSink(collection)
+        from smart_human.config import PROFILE_COLLECTION
+        return FirestoreSink(PROFILE_COLLECTION, project)
     if spec.startswith("dir:"):
         return DirSink(spec[4:])
     if spec == "none":

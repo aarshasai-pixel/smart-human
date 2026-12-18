@@ -26,7 +26,13 @@ IST = timezone(timedelta(hours=5, minutes=30))
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
-def app_apis(users_api, run_url, loan_offers_url):
+# The GoodScore app APIs (production services; staging reads them too).
+USERS_API = "https://goodscore-zn6mbtczxq-el.a.run.app/users/"
+RUN_URL = "https://{}-zn6mbtczxq-el.a.run.app/"  # Cloud Run functions, "{}" is the function name
+LOAN_OFFERS_URL = "https://personal-loan.goodscore.io/loan/offers/get"
+
+
+def app_apis(users_api=USERS_API, run_url=RUN_URL, loan_offers_url=LOAN_OFFERS_URL):
     """api name -> (url, id key, file name in chat_api_<date>/ as the older API dumps named it)."""
     G, RUN = users_api, run_url
     return {
@@ -65,9 +71,9 @@ class CollectError(RuntimeError):
 
 
 def from_settings(s, user, received, users, emails=None, unlocked=None, sms_start=None, sms_end=None):
-    return Pull(user=user, received=received, users=users, sms_table=s.sms_table, bq_project=s.bq_project,
+    return Pull(user=user, received=received, users=users, sms_table=s.sms_table, bq_project=s.project,
                 sms_start=sms_start or s.sms_start, sms_end=sms_end or s.sms_end,
-                apis=app_apis(s.users_api, s.run_url, s.loan_offers_url), user_details_url=s.user_details_url,
+                apis=app_apis(), user_details_url=n1_user_details.URL,
                 emails=emails, unlocked=unlocked)
 
 

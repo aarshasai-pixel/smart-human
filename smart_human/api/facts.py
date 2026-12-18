@@ -12,19 +12,18 @@ complete, are handed to the profile API (service 2, api/profile.py) through Clou
   GET  /healthz
 
 Facts take minutes per user (template learning with the LLM is about 25 minutes), longer than a request or a Cloud
-Tasks call may last. So the API only records the request (Firestore collection settings.facts_runs, one document per
+Tasks call may last. So the API only records the request (Firestore collection config.FACTS_REQUESTS_COLLECTION, one document per
 batch_id, status queued -> running -> done | failed) and answers at once. Worker threads in this service
-(settings.facts_slots per process) claim queued requests in a Firestore transaction and run the facts job
+(config [facts] slots per process) claim queued requests in a Firestore transaction and run the facts job
 (jobs/facts_job.py) for each in its own process: raw data is collected (SMS from BigQuery, GoodScore app APIs, the
 email export), every node reads and writes BigQuery, and each user's facts go to the profile API as a Cloud Tasks
 task (storage/tasks.py).
-A worker refreshes its claim every minute. If the pod dies, the claim goes stale after settings.facts_stale seconds
+A worker refreshes its claim every minute. If the pod dies, the claim goes stale after config.FACTS_STALE_S seconds
 and another worker takes the request over; the facts job resumes where it stopped. A job that fails is queued again,
-up to settings.facts_attempts attempts.
+up to config.FACTS_ATTEMPTS attempts.
 
-Auth (auth.py): off on Cloud Run (SH_AUTH=none; Cloud Run IAM checks callers). Otherwise an OIDC token for
-settings.facts_audience from one of settings.facts_callers.
-Run: gunicorn -b :8080 -w 1 --threads 4 smart_human.api.facts:app      (see docker/serve.sh)
+Who may call: Cloud Run IAM (roles/run.invoker on the service) checks the caller before a request reaches it.
+Run: python -m smart_human.api.serve with APP_SERVICE=facts                (the image's command)
      python -m smart_human.api.facts --port 8080                         (local)
 """
 import json
@@ -38,8 +37,8 @@ import uuid
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
-from smart_human.api import auth
-from smart_human.config import settings
+from smart_human.config import (FACTS_ATTEMPTS, FACTS_MAX_USERS, FACTS_POLL_S, FACTS_REQUESTS_COLLECTION, FACTS_STALE_S,
+                                 settings)
 from smart_human.jobs.facts_job import FactsRequest, run_request
 from smart_human.pipeline import runner
 from smart_human.pipeline.registry import FACT_STAGES, FACTS_LAST
@@ -58,10 +57,10 @@ def iso(t=None):
 
 # ---------------------------------------------------------------- request records
 class FirestoreRuns:
-    def __init__(self, collection, stale):
+    def __init__(self, collection, stale, project=None):
         from google.cloud import firestore
         self.fs = firestore
-        self.db = firestore.Client()
+        self.db = firestore.Client(project=project or None)
         self.col = self.db.collection(collection)
         self.stale = stale
 
@@ -180,7 +179,8 @@ def deps():
         if not _deps:
             s = settings()
             spec = s.facts_runs_store
-            _deps["runs"] = LocalRuns(spec[len("file:"):], s.facts_stale) if spec.startswith("file:") else FirestoreRuns(s.facts_runs, s.facts_stale)
+            _deps["runs"] = (LocalRuns(spec[len("file:"):], FACTS_STALE_S) if spec.startswith("file:")
+                             else FirestoreRuns(FACTS_REQUESTS_COLLECTION, FACTS_STALE_S, s.project))
             _deps["store"] = open_store(s)
         return _deps
 
@@ -210,7 +210,7 @@ def execute(doc, owner):
             return False
         return True
     code, _ = runner.run_isolated(run_request, (s.as_dict(), asdict(request_of(doc))), log,
-                                  tick=heartbeat, tick_every=min(60, max(5, s.facts_stale // 10)))
+                                  tick=heartbeat, tick_every=min(60, max(5, FACTS_STALE_S // 10)))
     lines = [l for l in open(log, errors="replace").read().splitlines() if l.strip()]
     summary = None
     for l in reversed(lines):
@@ -222,14 +222,14 @@ def execute(doc, owner):
     if code == 0:
         return dict(status="done", finished_at=iso(), heartbeat=time.time(), summary=summary, error=None)
     tail = "\n".join(lines[-5:])[-1500:]
-    if (doc.get("attempts") or 1) >= s.facts_attempts:
+    if (doc.get("attempts") or 1) >= FACTS_ATTEMPTS:
         return dict(status="failed", finished_at=iso(), heartbeat=time.time(), summary=summary, error=tail)
     return dict(status="queued", owner=None, error=tail)  # try again; the job resumes where it stopped
 
 
 def worker(slot):
     owner = f"{socket.gethostname()}:{os.getpid()}:{slot}"
-    poll = settings().facts_poll
+    poll = FACTS_POLL_S
     while True:
         try:
             doc = deps()["runs"].claim(owner)
@@ -252,7 +252,7 @@ _started = []
 def start_workers():
     with _lock:
         s = settings()
-        if not _started and s.facts_workers:
+        if not _started:
             for i in range(s.facts_slots):
                 threading.Thread(target=worker, args=(i,), daemon=True).start()
             _started.append(True)
@@ -267,7 +267,7 @@ def reply(start_response, status, obj):
 
 def parse(body):
     """The request record from a POST body; raises ValueError on a bad body."""
-    max_users = settings().facts_max_users
+    max_users = FACTS_MAX_USERS
     uids = body.get("user_ids") or ([body["user_id"]] if body.get("user_id") else [])
     if not isinstance(uids, list) or not uids or len(uids) > max_users or not all(isinstance(u, str) and UID.match(u) for u in uids):
         raise ValueError(f"user_ids: 1 to {max_users} ids of letters, digits, _ or -")
@@ -318,10 +318,6 @@ def app(environ, start_response):
     path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
     if path == "/healthz":
         return reply(start_response, "200 OK", dict(ok=True))
-    s = settings()
-    denied = auth.check(environ, s.auth, s.facts_audience, s.facts_callers)
-    if denied and path.startswith("/v1/facts"):
-        return reply(start_response, denied[0], dict(error=denied[1]))
     try:
         if path == "/v1/facts" and method == "POST":
             try:

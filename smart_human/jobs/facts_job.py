@@ -9,7 +9,7 @@ n0_inputs (collecting each user's raw data). For each stage, for each group of u
 query; settings.parallel nodes at once):
   1. make a scratch folder; write into it the user's files as the earlier stages left them (read from BigQuery;
      PDFs and zips from GCS) and the shared libraries (BigQuery library_entries, the only copy);
-  2. run the node in that folder, in its own process (killed after settings.stage_timeout seconds);
+  2. run the node in that folder, in its own process (killed after config.STAGE_TIMEOUT_S seconds);
   3. every file it added, changed or removed becomes rows in node_<stage> (.jsonl: one row per line);
   4. delete the folder.
 Every settings.flush_users users, their rows go to BigQuery in one load job, their library changes as one MERGE
@@ -37,6 +37,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+from smart_human.config import STAGE_TIMEOUT_S
 from smart_human.jobs.profile_job import manifest_sha
 from smart_human.pipeline import runner
 from smart_human.pipeline.context import NodeContext
@@ -137,7 +138,7 @@ class FactsJob:
         self.s, self.req = settings, req
         self.received = req.received or req.as_of
         if not settings.blobs and blobs is None:
-            raise ValueError("SH_BLOBS is required: gs://bucket/prefix, or a folder for local runs")
+            raise ValueError("storage.blobs is required: gs://bucket/prefix, or a folder for local runs")
         self.store = store or open_store(settings)
         self.blobs = blobs or open_blobs(settings.blobs)
         self.tasks = tasks or enqueuer(settings)
@@ -169,9 +170,9 @@ class FactsJob:
                                       emails=local.get("emails"), unlocked=local.get("unlocked"),
                                       sms_start=r.sms_start, sms_end=r.sms_end)
         log_path = os.path.join(ws, ".n0_collect.log")
-        code, timed_out = runner.run_isolated(raw_pull.collect, (pull,), log_path, cwd=ws, timeout=self.s.stage_timeout)
+        code, timed_out = runner.run_isolated(raw_pull.collect, (pull,), log_path, cwd=ws, timeout=STAGE_TIMEOUT_S)
         shutil.rmtree(raw, ignore_errors=True)
-        status, _, last, error = runner.summarize(log_path, code, timed_out, self.s.stage_timeout, 0)
+        status, _, last, error = runner.summarize(log_path, code, timed_out, STAGE_TIMEOUT_S, 0)
         if status != "ok":
             raise RuntimeError("collecting raw data failed: " + " | ".join((error or last or "").splitlines()[-3:]))
         return last or "collected"
@@ -190,7 +191,7 @@ class FactsJob:
 
     # ------------------------------------------------------------ one stage
     def run_one(self, stage, uid, ws):
-        status, secs, last, error = runner.run_node(stage, self.ctx(uid), ws, self.s.stage_timeout, f".{stage}.log", self.s)
+        status, secs, last, error = runner.run_node(stage, self.ctx(uid), ws, STAGE_TIMEOUT_S, f".{stage}.log", self.s)
         return self.run_rec(uid, stage, status, last, error, secs)
 
     def publish(self, uids):

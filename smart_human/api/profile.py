@@ -6,21 +6,18 @@
 Answers (Cloud Tasks retries every answer that is not 2xx):
   200 {"status": "ok" | "already_done" | "superseded" | "failed", ...}   final; 'failed' is recorded in batch_runs
   400 the body is not a valid task (retrying cannot help; give the queue a max-attempts limit)
-  401 / 403 missing or wrong OIDC token
   503 a transient BigQuery / GCS / Firestore error: try again
-Auth (auth.py): off on Cloud Run (SH_AUTH=none; Cloud Run IAM lets only the queue's service account call). Otherwise
-the request must carry the OIDC token the queue attaches, issued for settings.profile_audience to settings.tasks_sa.
+Who may call: Cloud Run IAM; grant roles/run.invoker only to the queue's service account
+([profile_queue] service_account in the config file).
 
-Run: gunicorn -b :8080 -w 2 --threads 2 --timeout 1800 smart_human.api.profile:app      (see docker/serve.sh)
-     python -m smart_human.api.profile --port 8080                                       (local)
-Settings (config.py): backend, blobs, profiles, profile_collection, work, profile_timeout (seconds per node).
+Run: python -m smart_human.api.serve with APP_SERVICE=profile             (the image's command)
+     python -m smart_human.api.profile --port 8080                         (local)
 """
 import json
 import threading
 import traceback
 
-from smart_human.api import auth
-from smart_human.config import settings
+from smart_human.config import PROFILE_TIMEOUT_S, settings
 from smart_human.jobs.profile_job import build
 from smart_human.pipeline.registry import FACTS_CONTRACT
 from smart_human.storage.sinks import profile_sink
@@ -37,13 +34,8 @@ def deps():
             s = settings()
             _deps["store"] = open_store(s)
             _deps["blobs"] = open_blobs(s.blobs)
-            _deps["sink"] = profile_sink(s.profiles, s.profile_collection)
+            _deps["sink"] = profile_sink(s.profiles, s.project)
         return _deps
-
-
-def check_auth(environ):
-    s = settings()
-    return auth.check(environ, s.auth, s.profile_audience, s.tasks_sa)
 
 
 def reply(start_response, status, obj):
@@ -58,9 +50,6 @@ def app(environ, start_response):
         return reply(start_response, "200 OK", dict(ok=True))
     if path != "/v1/profile" or method != "POST":
         return reply(start_response, "404 Not Found", dict(error="POST /v1/profile"))
-    denied = check_auth(environ)
-    if denied:
-        return reply(start_response, denied[0], dict(error=denied[1]))
     try:
         n = int(environ.get("CONTENT_LENGTH") or 0)
         body = json.loads(environ["wsgi.input"].read(n) or b"{}")
@@ -76,7 +65,7 @@ def app(environ, start_response):
     try:
         s = settings()
         out = build(d["store"], d["blobs"], d["sink"], batch, uid, as_of, files=files, msha=body.get("manifest_sha"),
-                    work=s.work, timeout=s.profile_timeout, settings=s)
+                    work=s.work, timeout=PROFILE_TIMEOUT_S, settings=s)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         if transient(e):

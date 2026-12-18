@@ -1,6 +1,6 @@
 """Where node inputs and outputs live between stages: BigQuery (production) or SQLite (local runs and tests).
 
-Tables (dataset settings.bq_dataset, default smart_human):
+Tables (dataset config.BQ_DATASET, smart_human):
   node_<stage>   one per stage: what that stage added or changed, per batch and user.
                  batch_id, user_id, stage, path, part_no, content, blob_uri, deleted, sha256, created_at
                  partitioned by day on created_at, clustered by batch_id, user_id, path
@@ -384,8 +384,9 @@ class SqliteStore:
 # ---------------------------------------------------------------- from settings
 def open_store(s):
     """The node store the settings name: BigQuery (backend bq) or SQLite (backend sqlite, local runs)."""
+    from smart_human.config import BQ_DATASET, BQ_LOCATION
     if s.backend == "bq":
-        return BigQueryStore(project=s.project or None, dataset=s.bq_dataset, location=s.bq_location)
+        return BigQueryStore(project=s.project or None, dataset=BQ_DATASET, location=BQ_LOCATION)
     return SqliteStore(s.sqlite)
 
 

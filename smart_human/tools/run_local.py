@@ -4,14 +4,14 @@
          (--collect | --inputs <folder or gs:// prefix holding <uid>/ input folders>)
          [--received YYYY-MM-DD] [--llm --max-usd 5] [--from n5_ledger] [--to n8_loans] [--redo] [--no-profile]
 
-Settings come from the environment as for the services (config.py). For a run on your machine without Google
-services: SH_BACKEND=sqlite SH_SQLITE=run.db SH_BLOBS=<folder> SH_PROFILES=dir:<folder> SH_ENQUEUE=none, and load the
-libraries once with python -m smart_human.tools.seed_library --src . (same settings).
+Settings come from config/local.toml (APP_ENV=local, the default; APP_CONFIG=<file> for another file): SQLite and
+local folders instead of BigQuery, GCS and Firestore. Load the libraries once with
+python -m smart_human.tools.seed_library --src . (same settings).
 """
 import argparse
 import json
 
-from smart_human.config import settings
+from smart_human.config import PROFILE_TIMEOUT_S, settings
 from smart_human.jobs.facts_job import FactsJob, FactsRequest
 from smart_human.jobs.profile_job import build
 from smart_human.pipeline.registry import FACT_STAGES
@@ -48,9 +48,9 @@ def main():
     FactsJob(s, req, store=store, blobs=blobs).run()
     if a.no_profile:
         return
-    sink = profile_sink(s.profiles, s.profile_collection)
+    sink = profile_sink(s.profiles, s.project)
     for u in users:
-        print(json.dumps(build(store, blobs, sink, a.batch_id, u, a.as_of, work=s.work, timeout=s.profile_timeout, settings=s)), flush=True)
+        print(json.dumps(build(store, blobs, sink, a.batch_id, u, a.as_of, work=s.work, timeout=PROFILE_TIMEOUT_S, settings=s)), flush=True)
 
 
 if __name__ == "__main__":

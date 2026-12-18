@@ -2,7 +2,7 @@
 
   python -m smart_human.tools.export_user --batch-id B --user U --out <folder> [--upto coverage]
 Writes <out>/data/smart-human/users/<U>/ and <out>/runs/smart-human/v2/<U>/ exactly as the nodes saw them.
-Reads from the store and blobs the settings name (SH_BACKEND, SH_BLOBS, ...).
+Reads from the store and blobs the config names (APP_ENV picks config/<env>.toml).
 """
 import argparse
 import os

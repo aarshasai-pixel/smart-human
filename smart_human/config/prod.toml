@@ -1,0 +1,38 @@
+# Production (project rupiseva; Cloud Run URL hash zn6mbtczxq). Read when APP_ENV=prod. No secrets here: see
+# config/__init__.py.
+# Resources this expects (create them before the first deploy, or change the names here):
+#   bucket gs://goodscore-smart-human-prod, queue smart-human-profile (asia-south1),
+#   service account smart-human@rupiseva.iam.gserviceaccount.com (runs both services; the queue signs with it),
+#   Cloud Run services smart-human-facts and smart-human-profile (asia-south1), roles/run.invoker on both for that
+#   service account, and on smart-human-facts for whoever calls POST /v1/facts,
+#   BigQuery dataset smart_human (asia-south1): smart_human/storage/views.sql, then the library seed (README).
+
+[gcp]
+project = "rupiseva"
+
+[sources]
+sms_table = ""      # TO FILL: the live SMS table. The facts service will not start while it is empty.
+sms_start = "2026-04-01 00:00:00"
+sms_end   = "2026-10-01 00:00:00"
+emails    = ""      # optional: gs://...{user_id}/ email export; empty = SMS and app APIs only, unless a request names one
+unlocked  = ""      # optional: gs://...{user_id}/ unlocked PDFs
+
+[storage]
+blobs = "gs://goodscore-smart-human-prod/blobs"
+
+[profile_queue]
+queue           = "projects/rupiseva/locations/asia-south1/queues/smart-human-profile"
+profile_url     = "https://smart-human-profile-zn6mbtczxq-el.a.run.app/v1/profile"
+service_account = "smart-human@rupiseva.iam.gserviceaccount.com"
+
+[llm]
+model = "gemini-3.1-flash-lite"
+
+[facts]
+parallel    = 2
+group       = 4
+flush_users = 50
+slots       = 1
+
+[profile]
+workers = 2

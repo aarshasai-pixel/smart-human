@@ -2,3 +2,4 @@ data/smart-human/users/
 runs/
 **/__pycache__/
 *.db
+.local/

@@ -1,0 +1,21 @@
+# Local runs on a developer machine (APP_ENV=local, the default outside the image). Google credentials come from
+# `gcloud auth application-default login`. Relative paths are taken from the folder you run in.
+
+[gcp]
+project = "goodscore-stage"
+
+[sources]
+sms_table = "goodscore-stage.smart_human_test.raw_sms"
+
+[storage]
+blobs = ".local/blobs"               # a folder instead of GCS
+
+[llm]
+model = "gemini-3.1-flash-lite"
+
+[local]
+store    = "sqlite:.local/smart_human.db"
+profiles = "dir:.local/profiles"
+requests = "file:.local/facts_requests.json"
+handoff  = "none"                    # or http://127.0.0.1:8081/v1/profile to call a local profile API
+work     = ".local/work"

@@ -123,12 +123,12 @@ def summarize(log_path, code, timed_out, timeout, secs):
 
 
 def _run_node(stage, ctx_dict, settings_dict):
-    from smart_human.config import Settings
+    from smart_human.config import VERTEX_LOCATION, Settings
     from smart_human.llm import client as llm
     from smart_human.pipeline.registry import node_function
     s = Settings.from_dict(settings_dict)
     ctx = NodeContext(**ctx_dict)
-    llm.configure(model=s.model, max_usd=ctx.max_usd, vertex_project=s.vertex_project, vertex_location=s.vertex_location,
+    llm.configure(model=s.model, max_usd=ctx.max_usd, vertex_project=s.project, vertex_location=VERTEX_LOCATION,
                   mock=s.llm_mock)
     node_function(stage)(ctx)
 

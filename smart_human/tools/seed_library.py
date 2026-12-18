@@ -1,7 +1,7 @@
 """Load the shared libraries into BigQuery once (library_entries); after that BigQuery is their only copy.
 
   python -m smart_human.tools.seed_library --src <folder holding data/smart-human/{registry,templates}> [--files a,b] [--reseed]
-The table is the one the settings name (SH_BACKEND, SH_BQ_DATASET, GOOGLE_CLOUD_PROJECT; SH_SQLITE for local runs).
+The table is the one the config names (APP_ENV picks config/<env>.toml: BigQuery in [gcp] project, or local.store).
 Each file goes in line by line, exactly as it is (duplicate lines and records kept), with seq = line number.
 Without --reseed, a file already in the table is skipped. With --reseed, its live lines are marked deleted and the
 file is loaded again (use after a reviewed change to a library in the repo; lines learned since are then dropped).
