@@ -1,0 +1,67 @@
+{
+ "version": 1,
+ "contract": "v1.1",
+ "keys": {
+  "loans.loans": [
+   "lender",
+   "last4",
+   "type"
+  ],
+  "cards": [
+   "card"
+  ],
+  "commitments": [
+   "item"
+  ],
+  "policies": [
+   "policy",
+   "institution"
+  ],
+  "open_questions": [
+   "question"
+  ],
+  "cover_messages": [
+   "msg"
+  ],
+  "credit.report.accounts": [
+   "lender",
+   "last4",
+   "type"
+  ]
+ },
+ "sections": [
+  "identity",
+  "accounts",
+  "credit",
+  "loans",
+  "cards",
+  "cashflow",
+  "income",
+  "obligations",
+  "debt_position",
+  "spending",
+  "commitments",
+  "policies",
+  "cover_messages",
+  "app_data",
+  "changes",
+  "holder_details",
+  "own_transfers",
+  "shares",
+  "statement_balances",
+  "statements_other_accounts",
+  "holdings",
+  "society_deposits",
+  "unknowns",
+  "ratios",
+  "open_questions",
+  "audit"
+ ],
+ "meta_keys": [
+  "contract",
+  "user",
+  "built_at",
+  "window"
+ ],
+ "_note": "sections: the top-level sections profile v1.1 has (n9_build_profile.py write()); a missing one is not_built. keys: list items matched by these fields between versions (T2 \u00a77.4)"
+}

@@ -1,0 +1,195 @@
+{
+ "version": "howto_v1",
+ "date": "2026-12-20",
+ "note": "Seed entries drafted by Claude from official sources on 20 Dec 2026. Every entry is status 'draft' until a person (Anvesh, Anushka or Vishwas) checks the steps on the real site or app and approves it. Drafts are invisible to find().",
+ "entries": [
+  {
+   "id": "howto:bureau_dispute_cibil",
+   "action": "Dispute an error on your CIBIL credit report",
+   "areas": ["report_error", "credit_overdue"],
+   "applies_to": "cibil.com (myCIBIL), checked Dec 2026",
+   "steps": ["Log in to myCIBIL at cibil.com (or enrol if new).", "Open your latest CIBIL report.", "Go to the dispute option and pick the entry that is wrong.", "Say what is wrong and attach proof (closure letter, NOC, payment receipt).", "Note the dispute number and track it in myCIBIL."],
+   "fallback": "If you can't find the dispute option, use CIBIL's online dispute form on cibil.com/dispute.",
+   "expect": "Resolution can take up to 30 days, depending on the bank's response.",
+   "source": {"url": "https://www.cibil.com/dispute/", "publisher": "TransUnion CIBIL", "quote": "Resolving a dispute may take up to 30 days, depending on the response time of the bank or financial institution."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:bureau_dispute_experian",
+   "action": "Dispute an error on your Experian credit report",
+   "areas": ["report_error", "credit_overdue"],
+   "applies_to": "consumer.experian.in, checked Dec 2026",
+   "steps": ["Open Experian India's dispute page (or log in to your Experian credit report account).", "Enter your Experian Reference Number (ERN) from the report.", "Pick the dispute type (personal details, account details, enquiry).", "Describe the error and submit.", "Track the dispute from the same page."],
+   "fallback": "Experian also takes disputes by email at consumer.support@in.experian.com.",
+   "expect": "Allow 30 days for closures or payments to show before disputing them.",
+   "source": {"url": "https://experian.in/wp-content/uploads/sites/27/2024/10/Experian-India-How-to-raise-a-dispute-guide.pdf", "publisher": "Experian India", "quote": "You can raise a dispute on your Experian Credit Report in two ways: Option A: Directly accessing the Dispute page ... Option B: Accessing Dispute portal through your Experian Credit Report account"},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:bureau_dispute_crif",
+   "action": "Dispute an error on your CRIF High Mark credit report",
+   "areas": ["report_error", "credit_overdue"],
+   "applies_to": "crifhighmark.com portal, checked Dec 2026",
+   "steps": ["Log in to the CRIF High Mark portal.", "Click 'My report' and choose 'Raise a Query' (or 'Raise a Dispute').", "Select the report, then the account and the reason.", "Submit and note the ticket number."],
+   "fallback": "CRIF's call centre also takes disputes: 020-4056-2001 to 2008.",
+   "expect": "CRIF says disputes are resolved within 30 days of receipt.",
+   "source": {"url": "https://crifhighmark.com/raise-a-dispute", "publisher": "CRIF High Mark", "quote": "Login onto our Portal - Click on \"My report\" and select \"Raise a Query\" tab - Select the credit report on which dispute to be raised and click \"Proceed\""},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:bureau_dispute_equifax",
+   "action": "Dispute an error on your Equifax credit report",
+   "areas": ["report_error", "credit_overdue"],
+   "applies_to": "equifax.co.in, checked Dec 2026",
+   "steps": ["Go to Equifax India's Customer Grievance Redressal page.", "Fill the Dispute Resolution form with your credit report reference number.", "Attach self-attested ID and address proof and any proof of the error.", "Submit online, or email ecissupport@equifax.com."],
+   "fallback": "Equifax's helpline is 1800 209 3247.",
+   "expect": "Equifax lists a 30-day turnaround for disputes.",
+   "source": {"url": "https://www.equifax.co.in/consumer/support/consumer-redressal", "publisher": "Equifax India", "quote": "Follow the below steps to raise the dispute ... EMAIL- ecissupport@equifax.com ... PHONE- 1800 209 3247"},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:upi_autopay_cancel_gpay",
+   "action": "Cancel a UPI AutoPay in Google Pay",
+   "areas": ["mandates_subscriptions"],
+   "applies_to": "Google Pay India app, checked Dec 2026",
+   "steps": ["Open Google Pay.", "Tap your profile picture (top right).", "Select Autopay.", "In the 'Live' tab, pick the mandate.", "Tap 'Cancel autopay' and enter your UPI PIN.", "Check its status in the 'Live' tab."],
+   "fallback": "Loan AutoPays can't be cancelled in Google Pay: ask the lender. If you don't see Autopay, update the app.",
+   "expect": "The merchant can't take further payments under that mandate. Cancelling the AutoPay doesn't cancel the subscription with the merchant.",
+   "source": {"url": "https://support.google.com/pay/india/answer/10840624", "publisher": "Google Pay Help", "quote": "If you have setup an Autopay mandate for a loan, you won't be able to cancel it through Google Pay. Reach out to your merchant for more details on how to cancel a loan-related mandate."},
+   "kind": "app", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:upi_autopay_cancel_phonepe",
+   "action": "Cancel a UPI AutoPay in PhonePe",
+   "areas": ["mandates_subscriptions"],
+   "applies_to": "PhonePe app, to be checked on a phone",
+   "steps": ["Open PhonePe and tap your profile.", "Open the AutoPay section (under payment settings or payment management).", "Pick the mandate and choose Cancel (or Pause).", "Confirm with your UPI PIN."],
+   "fallback": "If the labels differ, search 'AutoPay' in PhonePe's Help section.",
+   "expect": "Future debits under that mandate stop; past payments aren't refunded.",
+   "source": {"url": "https://cms.phonepe.com/en/myhelp/autopay-payment-reminders/autopay/autopay-external-merchant-platforms/how-do-i-modify-or-delete-autopay-i-have-authorised-using-phonep", "publisher": "PhonePe Help", "quote": "How do I modify or delete an AutoPay I have authorised using PhonePe on an external merchant platform?"},
+   "kind": "app", "needs": "the exact menu labels must be confirmed on a phone; PhonePe's help page title was found, not its full steps", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:upi_autopay_cancel_paytm",
+   "action": "Cancel a UPI AutoPay in Paytm",
+   "areas": ["mandates_subscriptions"],
+   "applies_to": "Paytm app, to be checked on a phone",
+   "steps": ["Open Paytm and go to your profile or UPI settings.", "Open the AutoPay / Automatic Payments section.", "Pick the mandate and choose Cancel (or Pause).", "Confirm with your UPI PIN."],
+   "fallback": "If the labels differ, search 'AutoPay' in Paytm's Help section.",
+   "expect": "Future debits under that mandate stop.",
+   "source": {"url": "https://paytm.com/blog/bill-payments/upi-autopay/deactivate-upi-autopay-paytm", "publisher": "Paytm", "quote": "Simply follow the same steps to go to 'Automatic Payments' in your settings, select the service ..."},
+   "kind": "app", "needs": "the exact menu labels must be confirmed on a phone", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:upi_mandates_all_apps",
+   "action": "See and manage all your UPI AutoPays in one place",
+   "areas": ["mandates_subscriptions"],
+   "applies_to": "NPCI UPI Help (MyUPI) inside supported UPI apps, to be checked",
+   "steps": ["Open UPI Help (MyUPI) from inside a supported UPI app.", "Open your mandates: it lists AutoPays from all your UPI apps.", "Pick one and choose pause or revoke; confirm with your UPI PIN."],
+   "fallback": "Otherwise cancel in the app where the AutoPay was set up.",
+   "expect": "Useful when the user doesn't know which app an AutoPay is in.",
+   "source": {"url": "https://www.npci.org.in/PDF/npci/brand-center/UPI-Help-Brand-Guidelines.pdf", "publisher": "NPCI", "quote": "UPI HELP Mandates for Transaction"},
+   "kind": "app", "needs": "an official NPCI page with the user steps (only news and third-party pages were found); which apps support it", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:echallan_check_pay",
+   "action": "Check and pay traffic e-challans on your vehicle",
+   "areas": ["vehicle_legal"],
+   "applies_to": "echallan.parivahan.gov.in and the mParivahan app, checked Dec 2026",
+   "steps": ["Open the official e-challan portal at echallan.parivahan.gov.in (type it yourself; don't use links from SMS you don't trust).", "Search by challan number, vehicle number or driving licence number.", "See which challans are pending and whether any were sent to court.", "Pay pending ones online on the portal."],
+   "fallback": "Traffic police never send direct payment links: if a message has one, report it on Sanchar Saathi (Chakshu).",
+   "expect": "Challans sent to court are settled on the Virtual Courts portal (see howto:virtual_court_challan).",
+   "source": {"url": "https://echallan.parivahan.gov.in/", "publisher": "Ministry of Road Transport and Highways (Parivahan)", "quote": null},
+   "kind": "portal", "needs": "a quote from the portal's own page; the search fields (challan, vehicle or DL number) were seen only on third-party pages", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:virtual_court_challan",
+   "action": "Settle a traffic challan that was sent to court",
+   "areas": ["vehicle_legal"],
+   "applies_to": "vcourts.gov.in, checked Dec 2026",
+   "steps": ["Open https://vcourts.gov.in/ and select your state.", "Search for the challan (by challan number, vehicle number or mobile number).", "Either pay the fine online or choose to contest the case.", "Keep the payment receipt."],
+   "fallback": "If the state isn't listed, the challan is handled by the local court; check the state traffic police site.",
+   "expect": "",
+   "source": {"url": "https://orissahighcourt.nic.in/eservices/user-manual-virtual-courts-odisha.pdf", "publisher": "High Court of Orissa (Virtual Courts user manual)", "quote": "Open URL https://vcourts.gov.in/ in browser (Google Chrome, Firefox etc.), following screen will be displayed. Select the State and proceed."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:rbi_cms",
+   "action": "Complain to the RBI Ombudsman about a bank, NBFC or payment app",
+   "areas": ["credit_overdue", "bank_fees", "bank_bounces", "report_error"],
+   "applies_to": "cms.rbi.org.in, checked Dec 2026",
+   "steps": ["First complain to the bank or lender itself and keep the complaint number.", "If there's no reply in 30 days or you're unhappy with it, open cms.rbi.org.in.", "File the complaint with the entity's name, your complaint number and proof.", "Track it on the same portal."],
+   "fallback": "For an app or company not regulated by RBI, use Sachet instead (howto:sachet_report).",
+   "expect": "",
+   "source": {"url": "https://assets.equifax.com/marketing/india/assets/The-Reserve-Bank-Integrated-Ombudsman-Scheme-2021.pdf", "publisher": "The Reserve Bank – Integrated Ombudsman Scheme, 2021", "quote": "The complaints under the Scheme made online shall be registered on the portal (https://cms.rbi.org.in)."},
+   "kind": "portal", "needs": "the 30-day wait rule to be confirmed from the scheme text on rbi.org.in", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:sachet_report",
+   "action": "Report an unauthorised loan app or unregistered lender",
+   "areas": ["scams_fraud", "costly_loan"],
+   "applies_to": "sachet.rbi.org.in, checked Dec 2026",
+   "steps": ["Open sachet.rbi.org.in.", "Choose to file a complaint and pick the type of entity.", "Give the app or company name, what happened and any bank account details linked to it.", "Submit and keep the complaint reference."],
+   "fallback": "Also report harassment or fraud on cybercrime.gov.in or by calling 1930.",
+   "expect": "Complaints about entities not regulated by RBI are sent to the right authority.",
+   "source": {"url": "https://rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=50846", "publisher": "Reserve Bank of India", "quote": "use Sachet portal (https://sachet.rbi.org.in) to file an on-line complaint."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:cybercrime",
+   "action": "Report a financial fraud or cybercrime",
+   "areas": ["scams_fraud"],
+   "applies_to": "cybercrime.gov.in and helpline 1930, checked Dec 2026",
+   "steps": ["If money was just taken, call 1930 at once.", "File the complaint at www.cybercrime.gov.in.", "Tell your bank to block the card or account involved.", "Keep the complaint number."],
+   "fallback": "",
+   "expect": "",
+   "source": {"url": "https://pib.gov.in/PressReleasePage.aspx?PRID=2287195", "publisher": "Ministry of Finance (PIB)", "quote": "MHA has launched a National Cybercrime Reporting Portal (www.cybercrime.gov.in) as well as a National Cybercrime Helpline number \"1930\"."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:sanchar_saathi_connections",
+   "action": "Check which mobile numbers are registered in your name, and report ones that aren't yours",
+   "areas": ["scams_fraud", "telecom"],
+   "applies_to": "sancharsaathi.gov.in and the Sanchar Saathi app, checked Dec 2026",
+   "steps": ["Open sancharsaathi.gov.in (or the Sanchar Saathi app).", "Under Citizen Centric Services, choose 'Know Mobile Connections in Your Name'.", "Enter your mobile number and the OTP.", "Against any number you don't recognise, choose 'This is not my number' (or 'Not required') and submit."],
+   "fallback": "",
+   "expect": "Reported numbers are checked and disconnected by the operator.",
+   "source": {"url": "https://www.sancharsaathi.gov.in/", "publisher": "Department of Telecommunications", "quote": "It facilitates a mobile subscriber to check the number of mobile connections taken in his/her name. It also facilitates to report the mobile connection(s) which are either not required or not taken by the subscriber."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:udgam_unclaimed",
+   "action": "Search for unclaimed deposits in your name",
+   "areas": ["savings"],
+   "applies_to": "udgam.rbi.org.in, checked Dec 2026",
+   "steps": ["Open udgam.rbi.org.in and register with your name and mobile number.", "Search with the account holder's name, the bank(s) and one of PAN, driving licence, voter ID, passport or date of birth.", "If a deposit is found, follow that bank's claim process shown in the result."],
+   "fallback": "",
+   "expect": "UDGAM only shows deposits; the claim is made at the bank, not with RBI.",
+   "source": {"url": "https://rbi.org.in/scripts/FS_FAQs.aspx?Id=166", "publisher": "Reserve Bank of India (UDGAM FAQ)", "quote": "UDGAM ... facilitates the registered users to search unclaimed deposits/accounts across multiple banks at one place in a centralised manner."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:epf_contributions",
+   "action": "Check whether your employer is depositing your PF",
+   "areas": ["employer_contributions"],
+   "applies_to": "EPFO passbook, UMANG app, SMS and missed-call services, checked Dec 2026",
+   "steps": ["Send 'EPFOHO UAN' by SMS to 7738299899 from the mobile number registered with your UAN (add HIN for Hindi), or give a missed call to 9966044425.", "For month-by-month details, log in to passbook.epfindia.gov.in with your UAN, or use the UMANG app.", "Look for months with no contribution."],
+   "fallback": "If the UAN isn't activated, activate it on the EPFO member portal first.",
+   "expect": "The SMS reply gives the last contribution and the PF balance.",
+   "source": {"url": "https://www.epfindia.gov.in/site_docs/PDFs/EPFO_PRESS_RELEASES/PressRelease_12032018.pdf", "publisher": "EPFO", "quote": "Universal Account Number (UAN) activated members may know their latest PF contribution and balance available with EPFO by sending an SMS at 7738299899 from registered mobile number"},
+   "source_2": {"url": "https://www.epfindia.gov.in/site_docs/PDFs/MiscPDFs/Missed_Call_Service.pdf", "publisher": "EPFO", "quote": "Members registered on the UAN portal may get their details available with EPFO by giving a Missed call to 9966044425 from their registered Mobile number."},
+   "kind": "portal", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  },
+  {
+   "id": "howto:loan_closure_documents",
+   "action": "Get your documents back and the charge removed after closing a loan",
+   "areas": ["credit_overdue", "report_error"],
+   "applies_to": "any bank or NBFC (RBI directions from 1 Dec 2023)",
+   "steps": ["After the last payment, ask the lender in writing for the no-dues certificate (NOC), your original documents and removal of any charge.", "Keep the closure letter: it is the proof for a credit-report dispute if the loan still shows as open.", "If documents aren't released within 30 days, write to the lender citing RBI's directions on release of property documents.", "If it isn't resolved, complain on cms.rbi.org.in (howto:rbi_cms)."],
+   "fallback": "",
+   "expect": "For delays the lender causes beyond 30 days, RBI's directions set compensation of ₹5,000 for each day of delay.",
+   "source": {"url": "https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=12535&Mode=0", "publisher": "Reserve Bank of India", "quote": "The REs shall release all the original movable / immovable property documents and remove charges registered with any registry within a period of 30 days after full repayment/ settlement of the loan account."},
+   "kind": "process", "needs": "the ₹5,000-per-day line to be quoted from the RBI text itself", "verified_on": null, "verified_by": null, "status": "draft", "recheck_by": null
+  }
+ ]
+}

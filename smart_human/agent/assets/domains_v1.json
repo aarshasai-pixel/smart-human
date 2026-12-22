@@ -1,0 +1,51 @@
+{
+ "version": "domains_v1",
+ "date": "2026-12-21",
+ "status": "reviewed 21 Dec 2026",
+ "use": "T4 §5 step 5 labels each citation's source type with this list. It does not limit where the agent may search: any site can be searched; the label only decides how sure a claim may sound (government/institution can be stated; news and aggregator stay 'likely' and say what to confirm).",
+ "government": {
+  "suffixes": [
+   ".gov.in",
+   ".nic.in"
+  ],
+  "domains": [
+   "rbi.org.in",
+   "cms.rbi.org.in",
+   "npci.org.in",
+   "sebi.gov.in",
+   "irdai.gov.in",
+   "pfrda.org.in",
+   "incometax.gov.in",
+   "gst.gov.in",
+   "epfindia.gov.in",
+   "uidai.gov.in",
+   "cybercrime.gov.in",
+   "sancharsaathi.gov.in",
+   "parivahan.gov.in",
+   "trai.gov.in",
+   "financialservices.gov.in",
+   "jansuraksha.gov.in",
+   "pmjdy.gov.in",
+   "mudra.org.in",
+   "nabard.org",
+   "sidbi.in",
+   "nhb.org.in",
+   "india.gov.in",
+   "mygov.in"
+  ]
+ },
+ "institution": "from the institution directory's domain keys: profile-pipeline/data/profile_v3_registry/institution_keys_v1.jsonl (Brief C); matched against the entity asked about",
+ "news": [
+  "economictimes.indiatimes.com",
+  "livemint.com",
+  "business-standard.com",
+  "thehindubusinessline.com",
+  "financialexpress.com",
+  "moneycontrol.com",
+  "thehindu.com",
+  "indianexpress.com",
+  "ndtvprofit.com",
+  "reuters.com"
+ ],
+ "aggregator": "everything not in the lists above"
+}

@@ -1,0 +1,41 @@
+"""The provider interface. Messages are provider-neutral:
+
+  {"role": "user",  "text": "..."}
+  {"role": "model", "text": "...", "calls": [{"id", "name", "args"}], "raw": <provider content, passed back verbatim>}
+  {"role": "tool",  "results": [{"id", "name", "result": {...}}]}
+
+generate(...) -> Response(text, calls, usage, cost, raw)
+search(...)   -> SearchResult(text, chunks: [{uri, title}], supports: [{text, start, end, chunk_indices}], queries, usage, cost)
+"""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Response:
+    text: str = ""
+    calls: list = field(default_factory=list)
+    usage: dict = field(default_factory=dict)      # input, output, cached, thoughts tokens
+    cost: float = 0.0
+    raw: object = None
+    model: str = ""
+
+
+@dataclass
+class SearchResult:
+    text: str = ""
+    chunks: list = field(default_factory=list)
+    supports: list = field(default_factory=list)
+    queries: list = field(default_factory=list)
+    usage: dict = field(default_factory=dict)
+    cost: float = 0.0
+    model: str = ""
+
+
+class Provider:
+    name = "provider"
+
+    def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192):
+        raise NotImplementedError
+
+    def search(self, system, question, model=None, thinking="low"):
+        raise NotImplementedError

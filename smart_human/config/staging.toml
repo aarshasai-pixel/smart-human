@@ -32,3 +32,29 @@ slots       = 1     # facts requests one instance runs at once
 
 [profile]
 workers = 2         # gunicorn processes (each 2 threads)
+
+[agent]
+# The insight agent (smart_human/agent). Cloud Run services smart-human-agent (the tool service agent-platform calls, APP_SERVICE=agent)
+# and smart-human-agent-worker (runs the investigator behind Cloud Tasks, APP_SERVICE=agent-worker). Same image as the others.
+# MADE-UP USERS ONLY: allowed_users is the only list the service and the trigger accept, and allow_real_users stays false.
+runs         = "gs://goodscore-profile-stage/smart-human/agent/runs"
+shared       = "gs://goodscore-profile-stage/smart-human/agent/shared"
+memory       = "gs://goodscore-profile-stage/smart-human/agent/memory"
+source       = "stage_v1:{user}"   # [stage] below: the prepared folder agent/users/{user} if it exists (TEST01-05), else the stage tables
+allowed_users = ["TEST01", "TEST02", "TEST03", "TEST04", "TEST05"]
+llm          = "gemini"                  # Vertex AI in goodscore-stage ([llm] model above); the privacy guard lets it see fixture users only
+worker_url   = "https://smart-human-agent-worker-lvtccjnlha-el.a.run.app/v1/insight-worker/investigate"
+tasks_queue  = "projects/goodscore-stage/locations/asia-south1/queues/smart-human-insight"
+platform_api = "https://agent-platform-api.stage.goodscore.io"   # config + requests API; dashboard is agt-platform-dash.stage.goodscore.io
+
+[stage]
+# Stage users: a user ID finds the uploaded profile page and the raw data (smart_human/agent/sources/stage.py).
+# REAL PEOPLE'S DATA: the agent's privacy guard still applies (allow_real_users above stays false without the owner's yes).
+profiles     = "gs://goodscore-profile-stage/smart-human/md/profiles/"          # <n>_<user_id>_profile.md, 100 users
+sms_table    = "goodscore-stage.goodscore_poc.raw_sms_dump_5k_users"
+emails_table = "goodscore-stage.goodscore_poc.gmail_messages"
+api_table    = "goodscore-stage.instinct.user_api_bundle"
+attachments  = "gs://gs_email_pdf-stage/gmail-inbox-export/{user}/"
+facts        = "gs://goodscore-profile-stage/smart-human/agent/users/{user}"   # prepared facts_v1 folder: used first when it exists
+allow_users  = false   # true: a user with an uploaded profile counts as an allowed user (owner's yes needed)
+

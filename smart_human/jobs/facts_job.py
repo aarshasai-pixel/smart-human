@@ -65,6 +65,10 @@ class FactsRequest:
     unlocked: str = ""          # the same, for unlocked PDFs
     sms_start: str = None
     sms_end: str = None
+    sms_table: str = None       # BigQuery SMS table for this request (default: [sources] sms_table)
+    emails_table: str = None    # BigQuery table of Gmail messages, instead of an .eml export (raw_pull.read_emails_table)
+    attachments: str = ""       # folder or gs:// prefix of <message id>/<file> attachment files for emails_table ({user_id} replaced)
+    api_table: str = None       # BigQuery table of stored app API responses, instead of calling the APIs
     from_stage: str = FACT_STAGES[0]
     to_stage: str = FACT_STAGES[-1]
     redo: bool = False
@@ -161,14 +165,15 @@ class FactsJob:
         r = self.req
         raw = os.path.join(ws, "_raw")  # outside the user's folders, so never saved as node rows
         local = {}
-        for k, tmpl in (("emails", r.emails), ("unlocked", r.unlocked)):
+        for k, tmpl in (("emails", r.emails), ("unlocked", r.unlocked), ("attachments", r.attachments)):
             if tmpl:
                 dest = os.path.join(raw, k)
                 if fetch_folder(tmpl.replace("{user_id}", uid), dest):
                     local[k] = dest
         pull = raw_pull.from_settings(self.s, uid, self.received, os.path.join(ws, "data", "smart-human", "users"),
                                       emails=local.get("emails"), unlocked=local.get("unlocked"),
-                                      sms_start=r.sms_start, sms_end=r.sms_end)
+                                      sms_start=r.sms_start, sms_end=r.sms_end, sms_table=r.sms_table,
+                                      emails_table=r.emails_table, attachments=local.get("attachments"), api_table=r.api_table)
         log_path = os.path.join(ws, ".n0_collect.log")
         code, timed_out = runner.run_isolated(raw_pull.collect, (pull,), log_path, cwd=ws, timeout=STAGE_TIMEOUT_S)
         shutil.rmtree(raw, ignore_errors=True)

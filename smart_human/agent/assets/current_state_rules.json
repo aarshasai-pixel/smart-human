@@ -1,0 +1,21 @@
+{
+ "_why": "derived from W2-01 §3.3–3.4 (stale limits decided 20 Dec); word lists are a first cut, change them through review",
+ "version": "current_state_rules_v1",
+ "cap_lines": 40,
+ "stale_days": {"sms": 21, "email": 21, "bureau": 45},
+ "sources": ["sms", "email", "bureau", "app", "doc"],
+ "account_status": {
+  "sender_types": ["bank", "lender_nbfc", "wallet", "card_issuer"],
+  "words": {"frozen": ["frozen", "freeze", "debit freeze", "account blocked", "has been blocked"],
+            "closed": ["account closed", "account has been closed", "closure of your account"],
+            "dormant": ["dormant", "inoperative", "inactive account"],
+            "limit cut": ["limit reduced", "limit has been reduced", "limit decreased", "limit revised"]}
+ },
+ "closed_recently_days": 90,
+ "no_dues_words": ["no dues", "no due certificate", "no objection certificate", "noc", "loan closure", "closed successfully", "foreclosure"],
+ "emis_left_max": 2,
+ "salary": {"payee_types": ["salary"], "min_credits": 3, "gap_days": 45, "new_source_days": 60},
+ "already_said_days": 30,
+ "stop_topic_kinds": ["stop_topic", "do_not_raise"],
+ "send": {"hour": 10, "expected_run_hours": 2}
+}

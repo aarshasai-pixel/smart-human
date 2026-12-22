@@ -1,0 +1,14 @@
+"""Tools T1–T6, the runtime tools and the platform tools (tools/insight.py), behind one registry (tools/base.py). Each tool
+package has register(reg)."""
+from smart_human.agent.tools.base import ToolRegistry, ToolSpec
+
+
+def build_registry():
+    from smart_human.agent.tools import insight, runtime, t1_raw, t2_profile, t3_calc, t4_reference, t5_howto, t6_propose
+    reg = ToolRegistry()
+    for mod in (t1_raw, t2_profile, t3_calc, t4_reference, t5_howto, t6_propose, runtime, insight):
+        mod.register(reg)
+    return reg
+
+
+__all__ = ["ToolRegistry", "ToolSpec", "build_registry"]

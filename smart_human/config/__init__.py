@@ -2,7 +2,8 @@
 
   1. Environment variables: only what the deployment decides, never a tuning value.
        APP_ENV       local | staging | prod: which config file below is read (required in the image)
-       APP_SERVICE   facts | profile: which API this process serves
+       APP_SERVICE   facts | profile | agent: which API this process serves (agent: the insight agent's tool service for
+                     agent-platform, see smart_human/agent/service)
        PORT          the HTTP port (Cloud Run sets it)
        APP_CONFIG    optional: read this TOML file instead of config/<APP_ENV>.toml (local runs and tests)
   2. Config files, one per environment, in this folder (local.toml, staging.toml, prod.toml): resource names
@@ -26,7 +27,7 @@ from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENVS = ("local", "staging", "prod")
-SERVICES = ("facts", "profile")
+SERVICES = ("facts", "profile", "agent", "agent-worker")
 
 # Secrets the service reads: {attribute: environment variable}. Empty: the service needs none (see above).
 SECRETS = {}
@@ -78,6 +79,38 @@ SCHEMA = {
         "slots": ("facts_slots", int, 1),
     },
     "profile": {"workers": ("profile_workers", int, 2)},
+    # the insight agent (smart_human/agent): where runs live, which backends, and the safety switches
+    "agent": {
+        "runs": ("agent_runs", str, ".local/agent/runs"),           # folder or gs://bucket/prefix: one folder per run
+        "shared": ("agent_shared", str, ".local/agent/shared"),     # folder or gs://...: reference cache, page cache, proposals
+        "memory": ("agent_memory", str, ".local/agent/memory"),     # folder (file store) | firestore:<collection> (not built yet)
+        "lock": ("agent_lock", str, "file"),                        # file | firestore (not built yet)
+        "llm": ("agent_llm", str, "mock"),                          # mock | gemini
+        "llm_script": ("agent_llm_script", str, ""),                # mock answers (JSON file) for local runs and tests
+        "allow_placeholders": ("allow_placeholders", bool, True),   # false in prod: a run on placeholder files cannot send
+        "howto_include_drafts": ("howto_include_drafts", bool, False),  # local testing only: let find() return drafts
+        "allow_real_users": ("allow_real_users", bool, False),      # false: LLM steps run only on made-up (fixture) users
+        # the HTTP tool service for agent-platform (APP_SERVICE=agent) and its trigger
+        "allowed_users": ("agent_allowed_users", list, []),         # the only users the service and the trigger accept (made-up for now)
+        "source": ("agent_source", str, ""),                        # data source spec, {user} filled in: facts_v1:/data/{user}
+        "platform_api": ("agent_platform_api", str, ""),            # agent-platform base URL the trigger sends requests to
+        "platform_client": ("agent_platform_client", str, "smart-human-insights"),
+        "platform_channel": ("agent_platform_channel", str, "batch"),
+        "institution_keys": ("institution_keys", str, ""),          # path or gs:// of the institution directory; empty: placeholder asset
+        "profile_from_firestore": ("profile_from_firestore", bool, False),
+        "worker_url": ("agent_worker_url", str, ""),                # investigator worker URL Cloud Tasks calls
+        "tasks_queue": ("agent_tasks_queue", str, ""),              # Cloud Tasks queue for the investigator worker
+    },
+    # stage users (smart_human/agent/sources/stage.py): a user ID is enough to find the profile page and the raw data
+    "stage": {
+        "profiles": ("stage_profiles", str, ""),          # gs:// folder of uploaded profile pages, <n>_<user_id>_profile.md
+        "sms_table": ("stage_sms_table", str, ""),        # project.dataset.table of raw SMS
+        "emails_table": ("stage_emails_table", str, ""),  # project.dataset.table of Gmail messages
+        "api_table": ("stage_api_table", str, ""),        # project.dataset.table of app API responses (one row per user)
+        "attachments": ("stage_attachments", str, ""),    # gs://.../{user}/ email attachments (counted, not read)
+        "facts": ("stage_facts", str, ""),                # gs://.../{user}: a prepared facts_v1 folder, used when it exists
+        "allow_users": ("stage_allow_users", bool, False),  # true: users with an uploaded profile count as allowed users
+    },
     # local runs only: stand-ins for the Google services
     "local": {
         "store": ("store", str, "bigquery"),             # bigquery | sqlite:<file>
@@ -117,6 +150,31 @@ class Settings:
     enqueue: str
     work: str
     llm_mock: str
+    agent_runs: str
+    agent_shared: str
+    agent_memory: str
+    agent_lock: str
+    agent_llm: str
+    agent_llm_script: str
+    allow_placeholders: bool
+    howto_include_drafts: bool
+    allow_real_users: bool
+    agent_allowed_users: list
+    agent_source: str
+    agent_platform_api: str
+    agent_platform_client: str
+    agent_platform_channel: str
+    institution_keys: str
+    profile_from_firestore: bool
+    agent_worker_url: str
+    agent_tasks_queue: str
+    stage_profiles: str
+    stage_sms_table: str
+    stage_emails_table: str
+    stage_api_table: str
+    stage_attachments: str
+    stage_facts: str
+    stage_allow_users: bool
 
     # derived
     @property
@@ -162,7 +220,7 @@ class Settings:
     def missing(self, service):
         """What that service cannot start without, as 'section.key' names of the config file."""
         if service not in SERVICES:
-            return ["APP_SERVICE (facts or profile)"]
+            return ["APP_SERVICE (facts, profile, agent or agent-worker)"]
         if "APP_ENV" not in os.environ:
             return ["APP_ENV (staging or prod)"]
         need = {"gcp.project": self.project}
@@ -171,6 +229,14 @@ class Settings:
             if self.enqueue == "tasks":
                 need.update({"profile_queue.queue": self.tasks_queue, "profile_queue.profile_url": self.profile_url,
                              "profile_queue.service_account": self.tasks_sa})
+        if service in ("agent", "agent-worker"):
+            need = {"agent.runs": self.agent_runs, "agent.shared": self.agent_shared, "agent.source": self.agent_source,
+                    "agent.allowed_users": self.agent_allowed_users}
+            if service == "agent-worker":
+                need.update({"agent.worker_url": self.agent_worker_url, "agent.tasks_queue": self.agent_tasks_queue})
+            if self.env == "prod" and self.howto_include_drafts:
+                return ["agent.howto_include_drafts must be false in prod"]
+            return [k for k, v in need.items() if not v]
         out = [k for k, v in need.items() if not v]
         if self.backend == "bq" and not self.blobs.startswith("gs://"):
             out.append("storage.blobs (gs://bucket/prefix)")

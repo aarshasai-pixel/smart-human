@@ -5,7 +5,9 @@ complete, are handed to the profile API (service 2, api/profile.py) through Clou
        {"user_ids": ["..."] (or "user_id"), "as_of"?: "YYYY-MM-DD" (default today, IST), "batch_id"?: "...",
         "llm"?: true, "max_usd"?: 5, "received"?: "YYYY-MM-DD",
         "emails"?: "gs://bucket/prefix/{user_id}/", "unlocked"?: "gs://...{user_id}/",
-        "sms_start"?: "YYYY-MM-DD HH:MM:SS", "sms_end"?: "..."}
+        "sms_start"?: "YYYY-MM-DD HH:MM:SS", "sms_end"?: "...",
+        "sms_table"?: "project.dataset.table", "emails_table"?: "project.dataset.table", "attachments"?: "gs://...{user_id}/",
+        "api_table"?: "project.dataset.table"}   (sources for this request instead of the config's; see sources/raw_pull.py)
        -> 202 {"batch_id", "status": "queued", "status_url"}     (the same batch_id again -> 200 with its record)
   GET  /v1/facts/<batch_id>   the request's status and progress per stage (from batch_runs), and how many users'
                               facts have been handed to the profile API (facts_ready)
@@ -48,6 +50,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 UID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 BATCH = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TABLE = re.compile(r"^[A-Za-z0-9-]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$")
 TS = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 
 
@@ -191,7 +194,8 @@ def request_of(doc):
     return FactsRequest(batch_id=doc["batch_id"], users=doc["user_ids"], as_of=doc["as_of"], received=doc.get("received"),
                         llm=doc.get("llm", True), max_usd=float(doc.get("max_usd", 5)), collect=True,
                         emails=doc.get("emails") or "", unlocked=doc.get("unlocked") or "",
-                        sms_start=doc.get("sms_start"), sms_end=doc.get("sms_end"))
+                        sms_start=doc.get("sms_start"), sms_end=doc.get("sms_end"), sms_table=doc.get("sms_table"),
+                        emails_table=doc.get("emails_table"), attachments=doc.get("attachments") or "", api_table=doc.get("api_table"))
 
 
 def execute(doc, owner):
@@ -286,6 +290,15 @@ def parse(body):
             if not pat.match(str(body[k])):
                 raise ValueError(f"{k}: bad format")
             doc[k] = body[k]
+    for k in ("sms_table", "emails_table", "api_table"):   # table names go into the SQL text: only project.dataset.table
+        if body.get(k) is not None:
+            if not TABLE.match(str(body[k])):
+                raise ValueError(f"{k}: project.dataset.table (letters, digits, _ and -)")
+            doc[k] = body[k]
+    if body.get("attachments") is not None:
+        if not (isinstance(body["attachments"], str) and body["attachments"].startswith("gs://")):
+            raise ValueError("attachments: a gs:// prefix (may contain {user_id})")
+        doc["attachments"] = body["attachments"]
     for k in ("emails", "unlocked"):
         v = body.get(k, getattr(settings(), k) or None)
         if v is not None:

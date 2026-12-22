@@ -1,0 +1,36 @@
+# How this repo's pipeline output (contract smart-human-facts-v1, profile v1.1) maps onto the agent's normalised fields.
+# Change the mapping here, not in code (BUILD_PLAN §3). Field names are those the N3–N9 nodes write.
+
+[files]  # relative to the user's run folder (runs/smart-human/v2/<uid>/, or an exported copy)
+messages     = "n3/messages.jsonl"
+dedupe       = "n3/dedupe_report.json"
+identity     = "n3/identity_summary.json"
+labels       = "n4/labelled_messages.jsonl"
+ledger       = "n5/ledger.jsonl"
+events       = "n5/events.jsonl"
+accounts     = "n5/accounts.json"
+documents    = "n6/documents.json"
+doc_text_dir = "n6/text"
+categorised  = "n7/ledger_categorised.jsonl"
+bureau       = "n8/bureau.json"
+app_data     = "n8/app_data.json"
+loans        = "n8/loans.json"
+profile      = "n9/profile_v1.1.json"
+profile_md   = "n9/profile_v1.1.md"
+party_codes  = "_private/party_codes.json"
+identity_private = "_private/identity.json"
+fixture_marker = "_fixture.json"
+
+[msg_type]
+# T1's msg_type for a message: the first of these that has a value.
+#   event_kind          the N5 event kind for the message (upcoming_debit, failed_debit, bill, mandate_update, alert, ...)
+#   template_event_type the N4 template's event_type, first part ("transaction + balance" -> "transaction")
+#   message_class       the N4 class (fact, offer, marketing, application_step, ambiguous, none)
+order = ["event_kind", "template_event_type", "message_class"]
+
+[ledger]
+lender_groups = ["Debt"]                          # N7 groups whose payees are lenders
+not_lender_categories = ["credit card bill payment"]
+payout_categories = ["loan disbursal received"]   # money in from a lender
+
+# Label crosswalk lives in assets/label_crosswalk_v1.json and sources/crosswalk.py (handover H3b).

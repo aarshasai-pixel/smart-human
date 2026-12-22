@@ -4,9 +4,12 @@
 #
 # The deployment sets only these environment variables (smart_human/config/__init__.py explains each):
 #   APP_ENV       staging | prod     picks smart_human/config/<env>.toml (resource names and tuning, checked in)
-#   APP_SERVICE   facts | profile    facts:   POST /v1/facts, GET /v1/facts/<batch_id>  raw data -> facts, then one
+#   APP_SERVICE   facts | profile | agent
+#                                    facts:   POST /v1/facts, GET /v1/facts/<batch_id>  raw data -> facts, then one
 #                                             profile task per user
 #                                    profile: POST /v1/profile (called by Cloud Tasks)  facts -> profile
+#                                    agent:   POST /v1/insight/* (called by agent-platform)  the insight agent's tools;
+#                                             reachable from agent-platform only (it sends no credentials)
 #   PORT                             set by Cloud Run
 # Secrets: none today (Google APIs use the service's own service account). A future secret comes from Secret Manager
 # at deploy time (Cloud Run --set-secrets), never from this file.

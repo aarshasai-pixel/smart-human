@@ -10,6 +10,11 @@ Sources (the production design in the handoff, N1 decision 6, minus the email ta
   APIs     the GoodScore app APIs (credit report, bills, subscription, transactions, score trend, score changes, score plan, loan offers), one POST each with
            {userId}; no token. A response is accepted only when the API says status/success is true. Each is written as it came to chat_api_<received>/.
   Emails   a folder of .eml files (Gmail export) with attachments/<message id>/<file>; parsed like the sheet reader did.
+           Or (emails_table) a BigQuery table of Gmail messages (goodscore_poc.gmail_messages: user_id, gmail_message_id,
+           internal_date, from_email, to_email, subject, body_text, snippet, label_ids, thread_id) with the attachment files in a
+           folder <message id>/<file> (the gmail-inbox-export bucket, fetched by the caller).
+  App data (api_table) instead of calling the APIs: one row per user in a BigQuery table of stored API responses
+           (instinct.user_api_bundle), written as the same chat_api_<received>/ files. No row: reported, no API is called.
   PDFs     the folder of unlocked PDFs (unlocking is a separate step).
 Credentials: the service's Google credentials (google-auth; locally, gcloud application-default login).
 Writes <users>/<uid>/: sms.jsonl, emails.jsonl, attachments_index.jsonl, attachments/, unlocked/, chat_api_<received>/<api>.json, import_report.json.
@@ -64,17 +69,21 @@ class Pull:
     no_sms: bool = False
     no_api: bool = False
     no_identity_api: bool = False
+    emails_table: str = None   # BigQuery table of Gmail messages, instead of an .eml folder
+    attachments: str = None    # folder <message id>/<file> for emails_table
+    api_table: str = None      # BigQuery table of stored API responses, instead of calling the APIs
 
 
 class CollectError(RuntimeError):
     """A source failed; the message is the collection's summary line."""
 
 
-def from_settings(s, user, received, users, emails=None, unlocked=None, sms_start=None, sms_end=None):
-    return Pull(user=user, received=received, users=users, sms_table=s.sms_table, bq_project=s.project,
+def from_settings(s, user, received, users, emails=None, unlocked=None, sms_start=None, sms_end=None, sms_table=None,
+                  emails_table=None, attachments=None, api_table=None):
+    return Pull(user=user, received=received, users=users, sms_table=sms_table or s.sms_table, bq_project=s.project,
                 sms_start=sms_start or s.sms_start, sms_end=sms_end or s.sms_end,
                 apis=app_apis(), user_details_url=n1_user_details.URL,
-                emails=emails, unlocked=unlocked)
+                emails=emails, unlocked=unlocked, emails_table=emails_table, attachments=attachments, api_table=api_table)
 
 
 # ------------------------------------------------------------------ credentials
@@ -341,13 +350,123 @@ def read_emails(a, out):
             dict(parts_in_emails=len(idx), downloaded=sum(r["downloaded"] for r in idx), files_copied=att_n, by_extension=dict(kinds.most_common()), unlocked_copies=unl_n))
 
 
+# ------------------------------------------------------------------ app data from a table of stored API responses
+# column -> the file pull_apis writes for the same API (app_apis). Columns with no API of ours are kept under their own name.
+BUNDLE_FILES = {"credit_report": "credit_report.json", "prefetched_bill": "bills.json", "subscription_details": "subscription.json",
+                "transaction_history": "transactions.json", "score_change_trend": "score_trend.json",
+                "score_change_summary": "score_changes.json", "score_improvement_plan": "score_plan.json",
+                "loan_offers": "loan_offers.json", "spend_history": "spend_history.json",
+                "can_enable_autopay_bulk_check": "autopay_check.json"}
+# user_details_by_phone holds the holder's identity: it goes to the private store only (as pull_user_details does), never here
+
+
+def pull_api_bundle(a, out):
+    d = os.path.join(out, f"chat_api_{a.received}")
+    os.makedirs(d, exist_ok=True)
+    cols = ", ".join(["fetched_at"] + [f"TO_JSON_STRING({c}) AS {c}" for c in BUNDLE_FILES])
+    names, rows = bq_query(a.bq_project, f"SELECT {cols} FROM `{a.api_table}` WHERE user_id = @uid ORDER BY fetched_at DESC LIMIT 1",
+                           {"uid": ("STRING", a.user)})
+    rep = {}
+    if not rows:
+        json.dump(dict(user_id=a.user, source=a.api_table, row=False, apis={}), open(os.path.join(d, "_fetch_report.json"), "w"), indent=1)
+        return dict(dir=os.path.basename(d), source=a.api_table, row=False, ok=[], failed=[], missing="no row for this user in the table")
+    r = dict(zip(names, rows[0]))
+    for col, fn in BUNDLE_FILES.items():
+        raw = r.get(col)
+        if raw in (None, "null"):
+            rep[col] = dict(file=fn, status="missing")
+            continue
+        try:
+            j = json.loads(raw)
+            ok = bool(j.get("status", j.get("success", True))) if isinstance(j, dict) else False
+        except ValueError:
+            ok = False
+        if ok:
+            open(os.path.join(d, fn), "w", encoding="utf-8").write(raw)
+        rep[col] = dict(file=fn, bytes=len(raw), status="ok" if ok else "failed")
+    json.dump(dict(user_id=a.user, source=a.api_table, fetched_at=r.get("fetched_at"), apis=rep),
+              open(os.path.join(d, "_fetch_report.json"), "w"), indent=1)
+    return dict(dir=os.path.basename(d), source=a.api_table, row=True, fetched_at=r.get("fetched_at"),
+                ok=[n for n, v in rep.items() if v["status"] == "ok"], failed=[n for n, v in rep.items() if v["status"] == "failed"], apis=rep)
+
+
+# ------------------------------------------------------------------ emails from a table of Gmail messages
+def addresses(v):
+    """[{name, address}] from a header string; empty when absent or unreadable. Never raises."""
+    try:
+        return [dict(name=n.strip(), address=ad.lower()) for n, ad in email.utils.getaddresses([v or ""]) if "@" in ad]
+    except Exception:
+        return []
+
+
+def read_emails_table(a, out):
+    cols = "gmail_message_id, internal_date, from_email, to_email, subject, body_text, snippet, thread_id, label_ids"
+    names, rows = bq_query(a.bq_project, f"SELECT {cols} FROM `{a.emails_table}` WHERE user_id = @uid ORDER BY internal_date",
+                           {"uid": ("STRING", a.user)})
+    att_files = {}
+    if a.attachments and os.path.isdir(a.attachments):
+        for mid in sorted(os.listdir(a.attachments)):
+            p = os.path.join(a.attachments, mid)
+            if os.path.isdir(p):
+                att_files[mid] = sorted(f for f in os.listdir(p) if os.path.isfile(os.path.join(p, f)))
+    edrops, eby, emails, idx, seen = collections.Counter(), collections.Counter(), [], [], set()
+    for v in rows:
+        r = dict(zip(names, v))
+        mid = str(r.get("gmail_message_id") or "").strip()
+        if not mid or mid in seen:
+            edrops["no_or_repeated_id"] += 1
+            continue
+        seen.add(mid)
+        t = to_ist(r.get("internal_date"))
+        if t is None:
+            edrops["no_date"] += 1
+            continue
+        body = r.get("body_text") or r.get("snippet") or ""
+        if len(body) < 40:
+            edrops["little_text_kept"] += 1
+        files = att_files.get(mid, [])
+        for fn in files:
+            path = os.path.join(a.attachments, mid, fn)
+            idx.append(dict(message_id=mid, filename=fn, mime_type=None, size=os.path.getsize(path), downloaded=True, path=f"attachments/{mid}/{fn}"))
+        to = addresses(r.get("to_email"))
+        emails.append(dict(user_id=a.user, message_id=mid, ts=t.strftime("%Y-%m-%d %H:%M:%S"), ts_iso=t.isoformat(), sender_id=r.get("from_email"),
+                           subject=r.get("subject"), body=body, attachments=files, to=to, delivered_to=[], thread_id=r.get("thread_id"),
+                           labels=r.get("label_ids")))
+        eby[t.strftime("%Y-%m")] += 1
+    # The table has no Delivered-To: the mailbox is the address most messages were sent to, used only when it is clear (over half).
+    c = collections.Counter(x["address"] for e in emails for x in e["to"])
+    mailbox = c.most_common(1)[0][0] if c and c.most_common(1)[0][1] * 2 > len(emails) else None
+    if mailbox:
+        for e in emails:
+            e["delivered_to"] = [x for x in e["to"] if x["address"] == mailbox]
+    with open(os.path.join(out, "emails.jsonl"), "w") as f:
+        for r in emails:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    with open(os.path.join(out, "attachments_index.jsonl"), "w") as f:
+        for r in idx:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    att_n = copy_tree(a.attachments, os.path.join(out, "attachments")) if a.attachments and os.path.isdir(a.attachments) else 0
+    unl_n = copy_tree(a.unlocked, os.path.join(out, "unlocked")) if a.unlocked and os.path.isdir(a.unlocked) else 0
+    kinds = collections.Counter(os.path.splitext(r["filename"])[1].lower() or "(none)" for r in idx)
+    orphan = sorted(set(att_files) - seen)
+    return (dict(source=a.emails_table, rows=len(emails), table_rows=len(rows), mailbox_known=mailbox is not None, mailbox_from="to_header" if mailbox else None,
+                 dropped={k: v for k, v in edrops.items() if k != "little_text_kept"}, little_text_kept=edrops["little_text_kept"],
+                 adds_up=len(emails) + sum(v for k, v in edrops.items() if k != "little_text_kept") == len(rows),
+                 first=min(eby) if eby else None, last=max(eby) if eby else None, by_month=dict(sorted(eby.items())),
+                 with_attachments=sum(1 for r in emails if r["attachments"])),
+            dict(parts_in_emails=len(idx), downloaded=len(idx), files_copied=att_n, by_extension=dict(kinds.most_common()), unlocked_copies=unl_n,
+                 folders_without_email=len(orphan)))
+
+
 def collect(a):
     """Pulls every source for one user into <a.users>/<a.user>/. Returns the summary line; raises CollectError when a
     source failed (the others still ran and import_report.json says which)."""
     out = os.path.join(a.users, a.user)
     os.makedirs(out, exist_ok=True)
-    rep = dict(user_id=a.user, received=a.received, sources=dict(sms=None if a.no_sms else a.sms_table, apis=None if a.no_api else "GoodScore app APIs",
-               email_export=os.path.basename(os.path.normpath(a.emails)) if a.emails else None, unlocked=os.path.basename(os.path.normpath(a.unlocked)) if a.unlocked else None))
+    apis = None if a.no_api else (a.api_table or "GoodScore app APIs")
+    rep = dict(user_id=a.user, received=a.received, sources=dict(sms=None if a.no_sms else a.sms_table, apis=apis,
+               email_export=a.emails_table or (os.path.basename(os.path.normpath(a.emails)) if a.emails else None),
+               unlocked=os.path.basename(os.path.normpath(a.unlocked)) if a.unlocked else None))
     errors = {}
     if not a.no_sms:
         try:
@@ -356,10 +475,15 @@ def collect(a):
             errors["sms"] = f"{type(e).__name__}: {e}"
     if not a.no_api:
         try:
-            rep["apis"] = pull_apis(a, out)
+            rep["apis"] = pull_api_bundle(a, out) if a.api_table else pull_apis(a, out)
         except Exception as e:
             errors["apis"] = f"{type(e).__name__}: {e}"
-    if a.emails:
+    if a.emails_table:
+        try:
+            rep["emails"], rep["attachments"] = read_emails_table(a, out)
+        except Exception as e:
+            errors["emails"] = f"{type(e).__name__}: {e}"
+    elif a.emails:
         try:
             rep["emails"], rep["attachments"] = read_emails(a, out)
         except Exception as e:

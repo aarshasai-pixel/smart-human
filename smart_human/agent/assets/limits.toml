@@ -1,0 +1,27 @@
+# Starting limits for the investigator (00_SYSTEM §7). They stop runaway loops; they are not cost targets.
+# Values are the ones the spike used on 20-21 Dec 2026 (agent_v2/spike/agent_v1.py). Tune from the run logs.
+
+[investigator]
+max_tool_calls = 250          # spike runs: 200-219 calls on loan-heavy users
+extension_after_gate_reject = 25   # extra calls when finish is rejected by the gate
+max_usd = 8.0                 # hard stop per deep run (spike: $4.3-5 after the trim fix)
+max_output_tokens = 16000
+effort = "high"
+
+[nudges]
+calls_without_closing = 15    # progress line asks to propose or mark an area
+wrap_up_calls_left = 30       # progress line starts the wrap-up
+
+[context_trim]
+start_chars = 450000          # first trim when the conversation passes this size
+hard_cap_chars = 650000       # always trim above this
+cut_chars = 150000            # each trim removes at least this much
+keep_recent_results = 6       # newest tool results never trimmed
+
+[reference_lookup]
+max_web_searches_per_lookup = 4
+
+[reprompts]
+coverage_gaps = 1
+per_high_finding = 1
+synthesis_gap_rounds = 2

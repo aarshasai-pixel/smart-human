@@ -1,0 +1,888 @@
+{
+ "version": "areas_v1",
+ "date": "2026-12-21",
+ "status": "reviewed 21 Dec 2026",
+ "note": "One entry per area the investigator must cover. required_sources: if one is missing for a user, the area's status is 'partial' (W2-02 §7). profile_sections: the profile_v1 sections T2 joins for this area. derived: built from other findings or the ledger, no messages of its own.",
+ "areas": [
+  {
+   "id": "account_freeze",
+   "name": "Account freeze / restriction",
+   "description": "Bank account frozen, restricted, inoperative or dormant, and what it takes to lift it",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "accounts",
+    "events"
+   ],
+   "checkers": [
+    "chk_freeze"
+   ],
+   "search_words": [
+    "account frozen",
+    "account freeze",
+    "debit freeze",
+    "inoperative",
+    "account blocked"
+   ]
+  },
+  {
+   "id": "bank_bounces",
+   "name": "Returned auto-debits, cheques, stopped facility",
+   "description": "Auto-debits, cheques or EMIs returned unpaid, with the charges they caused",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "obligations",
+    "events",
+    "accounts"
+   ],
+   "checkers": [
+    "chk_bounces"
+   ],
+   "search_words": [
+    "bounced",
+    "insufficient funds",
+    "return charges",
+    "dishonour",
+    "dishonoured",
+    "returned unpaid",
+    "nach return",
+    "ecs return",
+    "cheque return"
+   ]
+  },
+  {
+   "id": "credit_overdue",
+   "name": "Overdue on the credit report, incl. debt buyers",
+   "description": "Overdue amounts and days past due on the credit report, including debts sold to collectors",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "bureau"
+   ],
+   "profile_sections": [
+    "credit_report",
+    "loans",
+    "cards"
+   ],
+   "checkers": [
+    "chk_bureau"
+   ],
+   "search_words": [
+    "overdue",
+    "unpaid",
+    "proceedings",
+    "past due"
+   ]
+  },
+  {
+   "id": "report_error",
+   "name": "Errors on the credit report",
+   "description": "Things on the credit report that look wrong or disagree with the messages",
+   "group": "credit",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "bureau"
+   ],
+   "profile_sections": [
+    "credit_report"
+   ],
+   "checkers": [
+    "chk_bureau"
+   ],
+   "search_words": []
+  },
+  {
+   "id": "gold_loan",
+   "name": "Gold loans: auction, margin calls",
+   "description": "Gold loans: renewals, margin calls, auction notices",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "loans"
+   ],
+   "checkers": [
+    "chk_gold"
+   ],
+   "search_words": [
+    "gold loan",
+    "gold ornaments",
+    "margin call",
+    "auction of",
+    "pledged gold"
+   ]
+  },
+  {
+   "id": "costly_loan",
+   "name": "Costly loans (payday apps, high APR, advances)",
+   "description": "Expensive borrowing: payday apps, high-APR loans, salary advances, rollovers",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "loans",
+    "obligations"
+   ],
+   "checkers": [
+    "chk_costly_loans"
+   ],
+   "search_words": [
+    "instant loan",
+    "pre-approved",
+    "loan disbursed"
+   ]
+  },
+  {
+   "id": "due_soon",
+   "name": "Dues coming up (EMI, card, bill, RD, premium)",
+   "description": "Payments coming due: EMIs, card bills, bills, deposits, premiums",
+   "group": "credit",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "obligations",
+    "loans",
+    "cards"
+   ],
+   "checkers": [
+    "chk_due_soon"
+   ],
+   "search_words": [
+    "due date",
+    "amount due",
+    "bill amount",
+    "payable by",
+    "pay before",
+    "due on"
+   ]
+  },
+  {
+   "id": "loan_applications",
+   "name": "Loan/card applications, rejections, enquiries",
+   "description": "Loan and card applications, enquiries, approvals and rejections",
+   "group": "credit",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "bureau",
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "credit_report"
+   ],
+   "checkers": [
+    "chk_applications"
+   ],
+   "search_words": [
+    "salary slips",
+    "enquiry",
+    "inquiry",
+    "application status",
+    "report was checked",
+    "report was accessed",
+    "credit report was accessed"
+   ]
+  },
+  {
+   "id": "credit_cards",
+   "name": "Card revolving balance and its cost",
+   "description": "Credit cards: usage, bills, fees, interest, limits",
+   "group": "credit",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cards"
+   ],
+   "checkers": [
+    "chk_credit_cards"
+   ],
+   "search_words": [
+    "card statement",
+    "minimum amount due",
+    "total amount due",
+    "card outstanding",
+    "convert into emi",
+    "convert to emi",
+    "convert into emis"
+   ]
+  },
+  {
+   "id": "employer_contributions",
+   "name": "ESIC / EPF contributions",
+   "description": "PF and other employer-linked contributions",
+   "group": "work",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "email"
+   ],
+   "profile_sections": [
+    "income"
+   ],
+   "checkers": [
+    "chk_statutory"
+   ],
+   "search_words": [
+    "epfo",
+    "epf",
+    "provident fund",
+    "esic",
+    "uan",
+    "pf contribution",
+    "esi contribution"
+   ]
+  },
+  {
+   "id": "income",
+   "name": "Main income (salary, business, other)",
+   "description": "Where money comes from: salary, pension, transfers, and how regular it is",
+   "group": "income",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "income",
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_income"
+   ],
+   "search_words": [
+    "salary credited",
+    "pension",
+    "stipend",
+    "pm kisan",
+    "pm-kisan",
+    "scholarship"
+   ]
+  },
+  {
+   "id": "business_income",
+   "name": "Business income and stock",
+   "description": "Business money: merchant settlements, GST, seller payouts",
+   "group": "income",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "income",
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_business_income"
+   ],
+   "search_words": [
+    "commission",
+    "settled to",
+    "for business",
+    "merchant settlement"
+   ]
+  },
+  {
+   "id": "people_flows",
+   "name": "Money to and from individuals",
+   "description": "Money sent to or received from individuals",
+   "group": "income",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms"
+   ],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_people_flows"
+   ],
+   "search_words": []
+  },
+  {
+   "id": "unusual_month",
+   "name": "Unusual months against his own",
+   "description": "Months that stand out from the user's normal pattern (derived from the ledger)",
+   "group": "spend",
+   "risk_tier": "C",
+   "derived": true,
+   "required_sources": [],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_unusual"
+   ],
+   "search_words": []
+  },
+  {
+   "id": "bank_fees",
+   "name": "Bank and card charges",
+   "description": "Bank charges: minimum balance, SMS, ATM, return and other fees",
+   "group": "spend",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "accounts",
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_fees"
+   ],
+   "search_words": [
+    "amb",
+    "average monthly balance",
+    "minimum balance",
+    "non maintenance",
+    "maintenance charges",
+    "sms charges",
+    "annual fee"
+   ]
+  },
+  {
+   "id": "insurance",
+   "name": "Insurance: expiry, lapse, covers sold with loans, PMJJBY/PMSBY",
+   "description": "Insurance held, renewals, lapses, and cover sold with loans or cards",
+   "group": "protection",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email",
+    "pdf"
+   ],
+   "profile_sections": [
+    "protection"
+   ],
+   "checkers": [
+    "chk_insurance",
+    "chk_insurance_status"
+   ],
+   "search_words": [
+    "sum assured",
+    "premium due",
+    "policy lapsed",
+    "lapsed",
+    "pmjjby",
+    "pmsby",
+    "renewal premium",
+    "policy renewal"
+   ]
+  },
+  {
+   "id": "vehicle_legal",
+   "name": "Vehicle and legal: challans, court, PUC, licence/RC",
+   "description": "Traffic challans, PUC, vehicle documents and court notices",
+   "group": "legal",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms"
+   ],
+   "profile_sections": [
+    "events"
+   ],
+   "checkers": [
+    "chk_vehicle_legal"
+   ],
+   "search_words": [
+    "challan",
+    "e-challan",
+    "echallan",
+    "puc",
+    "pollution under control",
+    "parivahan",
+    "driving licence",
+    "driving license",
+    "vehicle number"
+   ]
+  },
+  {
+   "id": "scams_fraud",
+   "name": "Scams and fraud: fake credit alerts, loan-app fees, betting",
+   "description": "Scam attempts, fraud alerts and suspicious requests",
+   "group": "legal",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "events"
+   ],
+   "checkers": [
+    "chk_scams"
+   ],
+   "search_words": [
+    "sanchar saathi",
+    "sancharsaathi",
+    "lottery"
+   ]
+  },
+  {
+   "id": "trading_platforms",
+   "name": "Forex/CFD, crypto, brokers",
+   "description": "Trading and demat accounts, F&O, margin calls",
+   "group": "legal",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "email",
+    "sms"
+   ],
+   "profile_sections": [
+    "savings"
+   ],
+   "checkers": [
+    "chk_trading_platforms"
+   ],
+   "search_words": [
+    "forex",
+    "cfd",
+    "crypto",
+    "bitcoin",
+    "leverage",
+    "trading account"
+   ]
+  },
+  {
+   "id": "rentals",
+   "name": "Rented furniture and appliances",
+   "description": "Rented items or property: dues, late fees, pickup or legal notices",
+   "group": "legal",
+   "risk_tier": "A",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "obligations"
+   ],
+   "checkers": [
+    "chk_rentals"
+   ],
+   "search_words": [
+    "monthly rent",
+    "rent due",
+    "furniture rental",
+    "appliance rental",
+    "monthly rental",
+    "rental payment",
+    "rental due",
+    "furniture",
+    "appliance",
+    "security deposit"
+   ]
+  },
+  {
+   "id": "bank_limits",
+   "name": "Bank account limits, KYC update due, digital blocking",
+   "description": "KYC, Aadhaar/PAN linking, and limits or restrictions they cause",
+   "group": "credit",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "accounts",
+    "identity"
+   ],
+   "checkers": [
+    "chk_bank_limits"
+   ],
+   "search_words": [
+    "re-kyc",
+    "rekyc",
+    "update kyc",
+    "video kyc",
+    "limit exceeded",
+    "daily limit"
+   ]
+  },
+  {
+   "id": "mandates_subscriptions",
+   "name": "Mandates, subscriptions, memberships",
+   "description": "Auto-pay mandates and subscriptions: what is set up, what it takes, what can be cancelled",
+   "group": "spend",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "obligations"
+   ],
+   "checkers": [
+    "chk_mandates"
+   ],
+   "search_words": [
+    "mandate",
+    "autopay",
+    "e-mandate",
+    "emandate",
+    "standing instruction",
+    "auto debit",
+    "auto-debit",
+    "will be debited"
+   ]
+  },
+  {
+   "id": "telecom",
+   "name": "Phone and internet",
+   "description": "Mobile and internet plans: recharges, lapses, cheaper options",
+   "group": "bills",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_telecom"
+   ],
+   "search_words": [
+    "recharge",
+    "data quota",
+    "daily data",
+    "data pack",
+    "validity",
+    "prepaid",
+    "postpaid",
+    "barred",
+    "broadband",
+    "plan expiry",
+    "plan expires",
+    "fiber"
+   ]
+  },
+  {
+   "id": "utilities",
+   "name": "Electricity, LPG, water",
+   "description": "Electricity, water, gas bills: amounts, late payments, disconnection notices",
+   "group": "bills",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_utilities"
+   ],
+   "search_words": [
+    "electricity bill",
+    "electricity",
+    "bijli",
+    "power bill",
+    "units consumed",
+    "lpg",
+    "cylinder",
+    "gas booking",
+    "piped gas",
+    "water bill",
+    "meter reading"
+   ]
+  },
+  {
+   "id": "govt_tax",
+   "name": "Property tax and government",
+   "description": "Income tax, property tax, other government dues and refunds",
+   "group": "bills",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "identity",
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_govt_tax"
+   ],
+   "search_words": [
+    "property tax",
+    "house tax",
+    "nagar nigam",
+    "nagar palika",
+    "municipal corporation",
+    "jal kar",
+    "water tax",
+    "house id",
+    "income tax",
+    "itr",
+    "tds",
+    "26as"
+   ]
+  },
+  {
+   "id": "paylater_shopping",
+   "name": "Shopping on EMI and pay-later",
+   "description": "Buy-now-pay-later and shopping EMIs",
+   "group": "spend",
+   "risk_tier": "B",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "loans",
+    "obligations"
+   ],
+   "checkers": [],
+   "search_words": [
+    "pay later",
+    "paylater",
+    "bnpl",
+    "no cost emi",
+    "credit line"
+   ]
+  },
+  {
+   "id": "savings",
+   "name": "Savings and investments",
+   "description": "Savings, deposits, investments, gold, and what they could be used for",
+   "group": "save",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "savings"
+   ],
+   "checkers": [
+    "chk_savings",
+    "chk_joins"
+   ],
+   "search_words": [
+    "fixed deposit",
+    "recurring deposit",
+    "mutual fund",
+    "folio",
+    "nav",
+    "sip",
+    "units allotted",
+    "digital gold",
+    "gold savings",
+    "ppf",
+    "sukanya",
+    "nps"
+   ]
+  },
+  {
+   "id": "food_delivery",
+   "name": "Food delivery and quick commerce",
+   "description": "Food delivery spending",
+   "group": "spend",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_spending"
+   ],
+   "search_words": [
+    "order delivered",
+    "delivery partner",
+    "groceries",
+    "grocery",
+    "restaurant"
+   ]
+  },
+  {
+   "id": "health",
+   "name": "Health",
+   "description": "Health spending and cover",
+   "group": "spend",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow",
+    "protection"
+   ],
+   "checkers": [
+    "chk_spending"
+   ],
+   "search_words": [
+    "hospital",
+    "pharmacy",
+    "medicine",
+    "clinic",
+    "diagnostic",
+    "lab test",
+    "doctor"
+   ]
+  },
+  {
+   "id": "education",
+   "name": "Education",
+   "description": "Education fees and loans",
+   "group": "spend",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow",
+    "loans"
+   ],
+   "checkers": [
+    "chk_spending"
+   ],
+   "search_words": [
+    "school fee",
+    "school fees",
+    "tuition",
+    "college fee",
+    "exam fee",
+    "course fee"
+   ]
+  },
+  {
+   "id": "travel_rent_lifestyle",
+   "name": "Travel, car rental, housing, gym, OTT",
+   "description": "Travel, rent and lifestyle spending",
+   "group": "spend",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_spending"
+   ],
+   "search_words": [
+    "pnr",
+    "flight",
+    "train",
+    "booking confirmed",
+    "bus ticket",
+    "hotel booking",
+    "petrol",
+    "fastag",
+    "toll plaza",
+    "gym"
+   ]
+  },
+  {
+   "id": "rewards",
+   "name": "Rewards and coins",
+   "description": "Reward points, cashback and vouchers worth using",
+   "group": "save",
+   "risk_tier": "C",
+   "derived": false,
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cards"
+   ],
+   "checkers": [
+    "chk_rewards"
+   ],
+   "search_words": [
+    "reward points",
+    "coins",
+    "redeem"
+   ]
+  },
+  {
+   "id": "praise",
+   "name": "Wins worth praising: overdue cleared, scheme cover renewed, subsidy reaching him (praise is a finding kind in any area)",
+   "description": "Real wins worth telling the user (derived from findings)",
+   "group": "cross",
+   "risk_tier": "C",
+   "derived": true,
+   "required_sources": [],
+   "profile_sections": [],
+   "checkers": [
+    "chk_bureau",
+    "chk_insurance_status",
+    "chk_utilities"
+   ],
+   "search_words": []
+  },
+  {
+   "id": "synthesis",
+   "name": "Joined-up advice (cheapest money first, 1st–10th calendar, money at stake)",
+   "description": "The overall picture across areas (derived from findings)",
+   "group": "cross",
+   "risk_tier": "B",
+   "derived": true,
+   "required_sources": [],
+   "profile_sections": [],
+   "checkers": [
+    "chk_joins"
+   ],
+   "search_words": []
+  }
+ ]
+}

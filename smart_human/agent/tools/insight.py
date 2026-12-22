@@ -1,0 +1,508 @@
+"""Tools for running the insight agent on agent-platform (docs/agent-v1/PLATFORM_BUILD_SPEC.md §3, §4).
+
+Context and reading (plan TOOL steps and agents):
+  insight_context        the run in short: cut-off, missing and stale sources, current state, area map by group
+  insight_load_profile   the profile loader: which profile this run uses (contract, built_at, window) and its outline
+  insight_area_brief     one area group (or one area) in one call: map entry, samples read in full, words, findings
+  list_findings          this run's findings in short form, optionally by status
+
+Code steps (plan TOOL steps only; no agent gets them):
+  insight_coverage       step 6: areas with data but no coverage, and weak coverage
+  insight_dedupe_tier0   steps 7-8: findings that share a key; the exact T6 checks again on every open finding
+  insight_safety_order   steps 10 and 12: ordering for review (the safety rules are not written yet)
+  insight_close          step 15: A8, costs, the context handed to review
+  insight_send           step 14: refuses while placeholders are in use; the outbox is not built yet
+
+All are pure code and read the run the service loaded for the user (smart_human/agent/service).
+"""
+import json
+
+from smart_human.agent.model.objects import END_STATUSES
+from smart_human.agent.tools.base import S, schema
+
+READ_ROLES = ("investigator", "auditor", "writer")
+OPEN = lambda f: f.get("status") not in END_STATUSES
+DEPTH_RANK = {"D4": 0, "D3": 1, "D2": 2, "D1": 3}
+
+
+def _clip(s, n):
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def area_groups(ctx):
+    """{group: [area ids]} from areas_v1.json, file order; default group cross. Also returns {area: group}."""
+    from smart_human.agent.core.assets import AREAS
+    doc = ctx.assets.json(AREAS)
+    by_group, by_area = {}, {}
+    for a in doc.get("areas") or []:
+        g = a.get("group") or "cross"
+        by_group.setdefault(g, []).append(a["id"])
+        by_area[a["id"]] = g
+    am = ctx.get("area_map.json") or {}
+    for e in am.get("areas") or []:
+        by_area.setdefault(e["area"], e.get("group") or "cross")
+        if e["area"] not in by_group.get(by_area[e["area"]], []):
+            by_group.setdefault(by_area[e["area"]], []).append(e["area"])
+    names = list(by_group)
+    groups = {e["area"]: by_area.get(e["area"], "cross") for e in am.get("areas") or []}
+    return groups, names
+
+
+def _coverage_by_area(ctx):
+    """Areas closed so far: a coverage row, or a finding that is not removed (the prompt closes an area by either)."""
+    out = {}
+    for r in ctx.rows("coverage.jsonl"):
+        out[r["area"]] = r
+    for f in ctx.rows("findings.jsonl"):
+        a = f.get("area")
+        if a and a not in out and f.get("status") != "removed":
+            out[a] = dict(area=a, status="finding", finding_ids=[f.get("finding_id")], query_ids=[])
+    # A partial area with no item at all (a needed source is missing and nothing else landed in it) has nothing to search:
+    # close it here instead of spending a session on 20+ empty areas for a thin user.
+    for e in (ctx.get("area_map.json") or {}).get("areas") or []:
+        a = e.get("area")
+        if a and a not in out and e.get("status") == "partial" and not e.get("evidence_count"):
+            out[a] = dict(area=a, status="not_enough_data", finding_ids=[], query_ids=[], note="no item in this area and a source it needs is missing")
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------- reading
+def context_summary(ctx, args):
+    from smart_human.agent.service import active
+    run, am = ctx.run, ctx.get("area_map.json") or {}
+    cs = ctx.get("current_state.json") or {}
+    groups, names = area_groups(ctx)
+    by_group = {g: [] for g in names}
+    no_data = []
+    for e in am.get("areas") or []:
+        if e.get("status") == "no_data":
+            no_data.append(e["area"])
+        else:
+            by_group.setdefault(groups[e["area"]], []).append(dict(area=e["area"], status=e["status"], items=e.get("evidence_count", 0)))
+    lines = cs.get("lines") or []
+    ptr = active.read(ctx.runs, run.user_id) or {}
+    return dict(context_id=run.run_id, status=ptr.get("status", "unknown"), data_cutoff=run.data_cutoff, send_date=run.send_date,
+                missing_sources=[_clip(m.get("text"), 120) for m in run.missing_sources],
+                stale_sources=[f["source"] for f in run.source_freshness or [] if f.get("stale")],
+                current_state=[_clip(l.get("text"), 160) for l in lines[:12]],
+                current_state_more=max(0, len(lines) - 12) + int(cs.get("overflow") or 0),
+                areas_by_group={g: v for g, v in by_group.items() if v}, no_data_areas=no_data,
+                findings=len(ctx.rows("findings.jsonl")), placeholders_in_use=len(run.placeholders or []))
+
+
+def data_sources(ctx):
+    """Where this run's data came from (stage users: tables, profile file, counts). None for other sources."""
+    rep = getattr(ctx.source, "stage_report", None)
+    try:
+        return rep() if rep else None
+    except Exception as e:  # noqa: BLE001 - a report problem never fails the profile load
+        return dict(error=type(e).__name__)
+
+
+def load_profile(ctx, args):
+    rep = ctx.get("prep_report.json") or {}
+    sources = data_sources(ctx)
+    if ctx.t2 is None:
+        from smart_human.agent.tools.t2_profile import _page_text
+        page = _page_text(ctx)
+        if page:
+            heads = [l[3:].strip() for l in page.splitlines() if l.startswith("## ")]
+            return dict(profile=None, page_only=True, page_sections=heads, page_chars=len(page),
+                        reason="this user has a profile page but no structured profile: read it with t2_profile_page "
+                               "(section=<heading or its number>); t2_outline, t2_section and t2_fact are not available",
+                        data_cutoff=ctx.run.data_cutoff, freshness=rep.get("freshness") or ctx.run.source_freshness,
+                        missing_sources=[m.get("text") for m in ctx.run.missing_sources], data_sources=sources)
+        return dict(profile=None, reason="no usable profile for this user: work from raw data (t1_*)",
+                    missing_sources=[m.get("text") for m in ctx.run.missing_sources], data_sources=sources)
+    from smart_human.agent.tools.t2_profile import outline
+    out = outline(ctx, {})
+    prof = {k: v for k, v in (out.get("profile") or {}).items() if k != "file"}  # the file path says nothing to the model
+    return dict(out, profile=prof, data_cutoff=ctx.run.data_cutoff, data_sources=sources,
+                profile_after_cutoff=bool(prof.get("built_at") and ctx.run.data_cutoff and str(prof["built_at"])[:10] > ctx.run.data_cutoff),
+                freshness=rep.get("freshness") or ctx.run.source_freshness)
+
+
+def area_brief(ctx, args):
+    group, area = args.get("group"), args.get("area")
+    if not group and not area:
+        return dict(error="missing_input", reason="give group (one of the groups in insight_context) or area")
+    groups, names = area_groups(ctx)
+    am = ctx.get("area_map.json") or {}
+    entries = {e["area"]: e for e in am.get("areas") or []}
+    if area:
+        if area not in entries:
+            return dict(error="unknown_area", reason=f"no area {area} on this run's map; areas: {', '.join(sorted(entries))}")
+        wanted = [area]
+    else:
+        if group not in names:
+            return dict(error="unknown_group", reason=f"groups: {', '.join(names)}")
+        wanted = [a for a in entries if groups.get(a) == group]
+        # keep file order of the group
+        order = []
+        from smart_human.agent.core.assets import AREAS
+        for a in ctx.assets.json(AREAS).get("areas") or []:
+            if a.get("group") == group and a["id"] in entries:
+                order.append(a["id"])
+        if "unmapped" in entries and group == "cross":
+            order.append("unmapped")
+        wanted = order or wanted
+    cov = _coverage_by_area(ctx)
+    finds = ctx.rows("findings.jsonl")
+    hunches = _hunches_by_area(ctx)
+    out, empty = [], []
+    for a in wanted:
+        e = entries[a]
+        if e.get("status") == "no_data":
+            empty.append(a)
+            continue
+        samples = []
+        if ctx.t1 is not None and e.get("sample_ids"):
+            items, _ = ctx.t1.get(list(e["sample_ids"])[:3])
+            samples = [dict(id=i["id"], date=i.get("event_date"), sender=i.get("sender"), text=_clip(((i.get("subject") or "") + " " + (i.get("text") or "")), 400))
+                       for i in items]
+        out.append(dict(area=a, status=e.get("status"), items=e.get("evidence_count", 0), with_amounts=e.get("amount_count", 0),
+                        date_range=e.get("date_range"), senders=(e.get("senders") or e.get("top_senders") or [])[:4],
+                        search_words=(e.get("search_words") or [])[:12],
+                        profile_facts=e.get("profile_facts") or [], sample_ids=e.get("sample_ids") or [], samples=samples,
+                        coverage=(cov.get(a) or {}).get("status", "none"),
+                        findings=[dict(id=f["finding_id"], title=_clip(f.get("title"), 100), status=f.get("status")) for f in finds if f.get("area") == a],
+                        expert_questions=_expert_questions(hunches.get(a) or [], full=bool(area))))
+    return dict(group=group or groups.get(area), data_cutoff=ctx.run.data_cutoff, areas=out, no_data_areas=empty,
+                next="investigate each area with t1_*/t2_*, propose findings with t6_propose_finding, and end every area "
+                     "(also each no_data area, as skipped) with record_coverage")
+
+
+def _hunches_by_area(ctx):
+    """assets/hunches_v1.json (the expert questions from the insight_v2 hunch library) by area; {} when the file is missing."""
+    try:
+        rows = ctx.assets.json("hunches_v1.json").get("hunches") or []
+    except Exception:  # noqa: BLE001  the brief works without it
+        return {}
+    out = {}
+    for h in rows:
+        out.setdefault(h.get("area"), []).append(h)
+    return out
+
+
+def _expert_questions(rows, full):
+    """For a whole group: id and question only (the brief stays small). For one area: also what confirms and what kills it."""
+    if full:
+        return [dict(id=h["id"], question=_clip(h.get("question"), 240), confirms=_clip(h.get("confirms"), 200),
+                     kills=_clip(h.get("kills"), 200)) for h in rows]
+    return [dict(id=h["id"], question=_clip(h.get("question"), 140)) for h in rows]
+
+
+def list_findings(ctx, args):
+    st = args.get("status")
+    rows = [f for f in ctx.rows("findings.jsonl") if not st or f.get("status") == st]
+    return dict(findings=[dict(finding_id=f["finding_id"], area=f.get("area"), title=_clip(f.get("title"), 120), depth=f.get("depth"),
+                               status=f.get("status"), verdict=(f.get("verification") or {}).get("verdict", "")) for f in rows],
+                total=len(rows))
+
+
+# ---------------------------------------------------------------------------------------------------------- code steps
+def coverage_check(ctx, args):
+    am = ctx.get("area_map.json") or {}
+    cov = _coverage_by_area(ctx)
+    need = [e["area"] for e in am.get("areas") or [] if e.get("status") != "no_data"]
+    missing = [a for a in need if a not in cov]
+    weak = [a for a, r in cov.items() if r.get("status") == "nothing_found" and len(r.get("query_ids") or []) < 2]
+    rep = dict(needed=len(need), covered=len([a for a in need if a in cov]), missing=missing, weak=weak,
+               no_data_without_coverage=len([e for e in am.get("areas") or [] if e.get("status") == "no_data" and e["area"] not in cov]))
+    ctx.put("coverage_report.json", rep)
+    return dict(rep, next="investigate only the missing and weak areas" if missing or weak else "coverage complete")
+
+
+def dedupe_tier0(ctx, args):
+    from smart_human.agent.tools.resolve import resolve
+    from smart_human.agent.tools.t6_propose import checks as C
+    rows = ctx.rows("findings.jsonl")
+    by_key = {}
+    for f in rows:
+        if OPEN(f):
+            by_key.setdefault(f.get("insight_key"), []).append(f["finding_id"])
+    merge = {k: v for k, v in by_key.items() if len(v) > 1}
+    cache_d = {}
+
+    def cache(i):
+        if i not in cache_d:
+            cache_d[i] = resolve(ctx, i)
+        return cache_d[i]
+
+    held = []
+    for f in rows:
+        if not OPEN(f):
+            continue
+        problems = C.c2_ids(ctx, f, cache) + C.c3_numbers(ctx, f, cache)[0] + C.c7_time(ctx, f)
+        related = sorted(set(f.get("related") or []) | {i for i in by_key.get(f.get("insight_key"), []) if i != f["finding_id"]})
+        if problems:
+            f = dict(f, status="held", status_reason="tier0: " + "; ".join(f"[check {p['check']}] {p['problem']}" for p in problems)[:500],
+                     related=related)
+            held.append(f["finding_id"])
+            ctx.replace_row("findings.jsonl", f)
+        elif related != list(f.get("related") or []):
+            ctx.replace_row("findings.jsonl", dict(f, related=related))
+    rep = dict(findings=len(rows), same_key_groups=len(merge), merge_candidates=merge, held_by_tier0=held,
+               note="dedupe links findings that share a key (related); merging them needs the dedupe spec")
+    ctx.put("dedupe_tier0.json", rep)
+    return dict(findings=len(rows), same_key_groups=len(merge), held_by_tier0=len(held))
+
+
+def _money(f):
+    try:
+        m = f.get("money_at_stake") or {}
+        return float(m.get("amount") if m.get("amount") not in (None, "") else (m.get("value") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def safety_order(ctx, args):
+    rows = [f for f in ctx.rows("findings.jsonl") if f.get("status") in ("passed", "proposed")]
+    rows.sort(key=lambda f: (0 if f.get("status") == "passed" else 1, DEPTH_RANK.get(f.get("depth"), 9),
+                             (f.get("deadline") or {}).get("date") or "9999", -_money(f)))
+    bundle = dict(context_id=ctx.run.run_id, data_cutoff=ctx.run.data_cutoff, safety="not_built: safety and consistency spec not written",
+                  order=[dict(finding_id=f["finding_id"], area=f.get("area"), title=f.get("title"), status=f.get("status"),
+                              depth=f.get("depth"), verdict=(f.get("verification") or {}).get("verdict", "")) for f in rows])
+    ctx.put("review_bundle.json", bundle)
+    return dict(for_review=len(rows), passed=sum(1 for f in rows if f.get("status") == "passed"), safety="not_built")
+
+
+def review_when_audited(ctx):
+    """Called after every verdict. When no proposed finding is left without one, ask the platform to close the run for review.
+    The review used to be sent in the same second as the audits, so it closed with every finding still unaudited. The request ID is
+    the same each time, so two verdicts landing together send one review."""
+    from smart_human.agent.service import active
+    from smart_human.agent.trigger import request_body, send_request
+    if any(f.get("status") == "proposed" and not f.get("verification") for f in ctx.rows("findings.jsonl")):
+        return None
+    ptr = active.read(ctx.runs, ctx.run.user_id) or {}
+    if ptr.get("context_id") == ctx.run.run_id and ptr.get("status") != "ready":
+        return None
+    body = request_body(ctx.run.run_id, "smart-human-insights", "batch", intent="insight_review", suffix="review")
+    fake = (ctx.cfg.extra or {}).get("review_requests")
+    if fake is not None:
+        fake.append(body)
+        return dict(queued=True, intent="insight_review")
+    api = (ctx.cfg.extra or {}).get("platform_api") or ""
+    return send_request(api, ctx.run.user_id, body) if api else None
+
+
+def close(ctx, args):
+    from smart_human.agent.service import active
+    from smart_human.agent.steps import s15_close
+    am = ctx.get("area_map.json") or {}
+    cov = _coverage_by_area(ctx)
+    have = {d.get("item") for d in ctx.run.didnt_finish}
+    for e in am.get("areas") or []:
+        if e.get("status") != "no_data" and e["area"] not in cov and f"area:{e['area']}" not in have:
+            ctx.run.didnt_finish.append(dict(item=f"area:{e['area']}", reason="no coverage recorded (its investigator step failed or ran out)"))
+    for f in ctx.rows("findings.jsonl"):
+        if f.get("status") == "passed" and f["finding_id"] not in have:
+            ctx.run.didnt_finish.append(dict(item=f["finding_id"], reason="passed the audit; waiting for human review and sending"))
+    out = s15_close.run(ctx)
+    ctx.run.steps = [s for s in ctx.run.steps if s["step"] != "platform"] + [dict(step="platform", n=15, status="done", note=out.get("note", ""))]
+    ctx.save_run()
+    rows = ctx.rows("findings.jsonl")
+    count = lambda st: sum(1 for f in rows if f.get("status") == st)
+    active.set_status(ctx.runs, ctx.run.user_id, ctx.run.run_id, "in_review")
+    return dict(context_id=ctx.run.run_id, findings=len(rows), findings_ready=count("passed"), proposed_not_audited=count("proposed"),
+                held=count("held"), removed=count("removed"),
+                areas_without_coverage=sum(1 for d in ctx.run.didnt_finish if str(d.get("item", "")).startswith("area:")),
+                didnt_finish=len(ctx.run.didnt_finish), status="in_review")
+
+
+BRIEF_BUDGET = 24 * 1024
+OPPORTUNITY_KINDS = {"avoid", "recover", "switch", "use_existing", "claim", "entitlement", "protect"}
+
+
+def investigator_brief(ctx, args):
+    from smart_human.agent.tools.t2_profile import cut_page, _page_text
+    group = args.get("group")
+    am = ctx.get("area_map.json") or {}
+    areas = list(am.get("areas") or [])
+    if group:
+        areas = [e for e in areas if e.get("group") == group or e.get("area") == "unmapped"]
+    chk = ctx.get("checker_findings.json") or []
+    if isinstance(chk, dict):
+        chk = chk.get("findings") or chk.get("items") or []
+    findings = []
+    for i, c in enumerate(chk):
+        cid = c.get("id") or c.get("chk_id") or f"chk:{i + 1}"
+        if not str(cid).startswith("chk:"):
+            cid = f"chk:{cid}"
+        findings.append(dict(c, id=cid))
+    page, page_cut = cut_page(_page_text(ctx) or "")
+    run_context = dict(today=ctx.run.send_date or ctx.run.data_cutoff, data_cutoff=ctx.run.data_cutoff,
+                       send_date=ctx.run.send_date, context_id=ctx.run.run_id)
+    area_map = json.loads(json.dumps(dict(am, areas=areas) if group else am, default=str))
+    bundle = dict(run_context=run_context, area_map=area_map,
+                  checker_findings=findings, profile_outline=page or "", truncated=list(page_cut))
+    truncated = list(page_cut)
+
+    def dump(obj):
+        return json.dumps(obj, ensure_ascii=False, default=str)
+
+    def slim_size():
+        return len(dump({k: bundle[k] for k in ("run_context", "area_map", "checker_findings")}).encode())
+
+    if slim_size() > BRIEF_BUDGET:
+        for e in (bundle["area_map"].get("areas") or []):
+            e["sample_ids"] = []
+        truncated.append("sample_ids")
+    if slim_size() > BRIEF_BUDGET:
+        for e in (bundle["area_map"].get("areas") or []):
+            e["top_senders"] = []
+            e["senders"] = []
+        truncated.append("top_senders")
+    bundle["truncated"] = truncated
+    return bundle
+
+
+def _scope_areas(ctx, scope):
+    am = ctx.get("area_map.json") or {}
+    entries = am.get("areas") or []
+    if scope and str(scope).startswith("group:"):
+        g = str(scope).split(":", 1)[1]
+        return [e for e in entries if e.get("group") == g]
+    return [e for e in entries if e.get("area") != "unmapped"]
+
+
+def _area_searched(ctx, area, entry):
+    words = [w.lower() for w in (entry.get("search_words") or [])]
+    for e in ctx.trace.read():
+        args = (e.get("detail") or {}).get("args") or e.get("args") or {}
+        tool = e.get("tool") or ""
+        if not str(tool).startswith("t1_"):
+            continue
+        if args.get("area") == area:
+            return True
+        mapping = ctx.t1.db.execute("select area from item_area where area=?", (area,)).fetchone() if ctx.t1 else None
+        for key in ("msg_type", "sender_type", "entity", "counterparty"):
+            val = args.get(key)
+            if not val or ctx.t1 is None:
+                continue
+            rows = ctx.t1.db.execute(
+                f"select i.id from items i join item_area a on a.id=i.id where a.area=? and i.{key}=? limit 1",
+                (area, val if not isinstance(val, list) else val[0])).fetchone()
+            if rows:
+                return True
+        texts = []
+        for k in ("text_any", "text_all"):
+            v = args.get(k) or []
+            texts += v if isinstance(v, list) else [v]
+        if args.get("regex"):
+            texts.append(args["regex"])
+        if any(w and w in str(t).lower() for t in texts for w in words):
+            return True
+    return False
+
+
+def insight_finish(ctx, args):
+    scope = args.get("scope") or ""
+    group_only = str(scope).startswith("group:")
+    areas = _scope_areas(ctx, scope)
+    cov = _coverage_by_area(ctx)
+    failed, open_areas = [], []
+    for e in areas:
+        if e.get("status") != "has_signal" and not e.get("has_signal"):
+            continue
+        a = e["area"]
+        if a not in cov:
+            failed.append(f"I3: {a} has signal and no coverage row")
+            open_areas.append(a)
+        elif not _area_searched(ctx, a, e):
+            failed.append(f"I3: {a} was not searched by its label, area or words")
+            open_areas.append(a)
+    if not group_only:
+        calcs = set()
+        for e in ctx.trace.read():
+            if e.get("tool") == "t3_calc":
+                args_c = (e.get("detail") or {}).get("args") or {}
+                if args_c.get("name"):
+                    calcs.add(args_c["name"])
+        listed = ctx.call("t3_calc_list", {})
+        names = {c.get("name") if isinstance(c, dict) else c for c in (listed.get("calculators") or [])}
+        # phase 4: loan_flow and cash_calendar must have been run (appear in the trace)
+        for need in ("loan_flow", "cash_calendar"):
+            if need not in calcs:
+                failed.append(f"phase 4: {need} was not run")
+        finds = ctx.rows("findings.jsonl")
+        if not any(f.get("depth") == "D4" for f in finds) and not str(args.get("no_d4_reason") or "").strip():
+            failed.append("D4: no D4 finding and no no_d4_reason")
+        if not any((f.get("kind") or "") in OPPORTUNITY_KINDS for f in finds) and not str(args.get("no_opportunity_reason") or "").strip():
+            failed.append("I5: no opportunity finding and no no_opportunity_reason")
+    if failed:
+        return dict(status="rejected", gates_failed=failed, open_areas=open_areas)
+    rec = ctx.runs.get_json(ctx.key("run.json")) or {}
+    rec["finish"] = dict(no_d4_reason=args.get("no_d4_reason") or "", no_opportunity_reason=args.get("no_opportunity_reason") or "",
+                         scope=scope)
+    ctx.run.didnt_finish = ctx.run.didnt_finish  # keep
+    ctx.put("finish.json", rec["finish"])
+    ctx.save_run()
+    return dict(status="finished", scope=scope or "all", findings=len(ctx.rows("findings.jsonl")))
+
+
+def investigate_start(ctx, args):
+    from smart_human.agent.service import active
+    ptr = active.read(ctx.runs, ctx.run.user_id) or {}
+    if ptr.get("status") == "investigating":
+        return dict(error="already_investigating", reason="this context is already investigating")
+    active.set_status(ctx.runs, ctx.run.user_id, ctx.run.run_id, "investigating")
+    queue = (ctx.cfg.extra or {}).get("tasks")
+    body = dict(context_id=ctx.run.run_id, user=ctx.run.user_id)
+    if queue is not None:
+        queue.append(body)
+    else:
+        from smart_human.agent.worker_tasks import enqueue_investigate
+        enqueue_investigate(ctx.cfg, body)
+    return dict(context_id=ctx.run.run_id, job="queued")
+
+
+def send(ctx, args):
+    from smart_human.agent.service import active
+    ph = sorted({p["file"] for p in (ctx.run.placeholders or [])} | {p["file"] for p in ctx.assets.placeholders})
+    ptr = active.read(ctx.runs, ctx.run.user_id) or {}
+    if ptr.get("context_id") == ctx.run.run_id and ptr.get("status") not in ("in_review", "sending"):
+        return dict(error="not_ready", reason=f"the context is {ptr.get('status')}; send only after the run closed and was reviewed")
+    if ph:
+        ctx.trace.event(tool="insight_send", note="blocked: placeholders in use", placeholders=ph)
+        return dict(status="blocked", sent=0, reason=f"nothing sent: {len(ph)} placeholder file(s) in use", placeholders=ph)
+    return dict(status="not_built", sent=0, messages=len(ctx.rows("messages.jsonl")), reason="outbox spec not written; nothing is sent")
+
+
+def register(reg):
+    reg.tool("insight_context", "This run in short: context_id, cut-off and send date, missing and stale sources, what is true now "
+             "(current state), the areas with data by investigator group, and how many findings exist. Call it first.",
+             schema({}, []), roles=READ_ROLES)(context_summary)
+    reg.tool("insight_load_profile", "Load the user's profile for this run: which profile (contract, built_at, window), whether it is "
+             "newer than the cut-off, source freshness, and the outline of every section with its status. Read sections with t2_section "
+             "and values with t2_fact. page_only means only the rendered page exists: read it with t2_profile_page. No profile means: work "
+             "from raw data. data_sources says where a stage user's data came from.", schema({}, []), roles=READ_ROLES)(load_profile)
+    reg.tool("insight_area_brief", "Everything to start an area group (or one area) in one call: for each area with data its status, "
+             "counts, dates, senders, search words, profile facts, three samples read in full, coverage so far and its findings; "
+             "and the areas with no data (record them as skipped).",
+             schema(dict(group=S("investigator group, from insight_context"), area=S("one area instead of a group")), []),
+             roles=("investigator",))(area_brief)
+    reg.tool("list_findings", "This run's findings in short form (id, area, title, depth, status, verdict), optionally only one status "
+             "(proposed | passed | held | removed).", schema(dict(status=S("proposed | passed | held | removed")), []),
+             roles=("auditor", "writer"))(list_findings)
+    reg.tool("insight_coverage", "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two "
+             "searches.", schema({}, []), llm=False)(coverage_check)
+    reg.tool("insight_dedupe_tier0", "Steps 7-8: link findings that share a key and run the exact T6 checks again on every open "
+             "finding; a finding that fails is held.", schema({}, []), llm=False)(dedupe_tier0)
+    reg.tool("insight_safety_order", "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not "
+             "built yet).", schema({}, []), llm=False)(safety_order)
+    reg.tool("insight_close", "Step 15: every area and finding is accounted for (A8), costs are written and the run goes to review.",
+             schema({}, []), llm=False)(close)
+    reg.tool("insight_send", "Step 14, after review: send the approved messages. Refuses while placeholder files are in use; the "
+             "outbox is not built yet.", schema({}, []), llm=False)(send)
+    reg.tool("insight_investigator_brief", "The investigator's inputs: run_context, area_map (optionally one group plus unmapped), "
+             "checker_findings with chk: IDs, and profile_outline from the rendered page.",
+             schema(dict(group=S("optional investigator group")), []), llm=False, roles=("investigator",))(investigator_brief)
+    reg.tool("insight_finish", "End the investigation. Code checks coverage of every has_signal area, phase 4 calculators, a D4 "
+             "finding or no_d4_reason, and an opportunity finding or no_opportunity_reason.",
+             schema(dict(no_d4_reason=S(), no_opportunity_reason=S(), scope=S("group:<g> for a group step")), []),
+             roles=("investigator",))(insight_finish)
+    reg.tool("insight_investigate_start", "Queue the investigator session for this context. Returns at once.",
+             schema({}, []), llm=False)(investigate_start)

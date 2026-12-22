@@ -1,0 +1,7 @@
+{
+ "_why": "first version of 'who is this about' (step 3 spec not written): owner codes from N5 accounts; change through review",
+ "version": "person_rules_v1",
+ "owner_codes": {"SELF": "holder"},
+ "family_code_prefixes": ["H"],
+ "last4_patterns": ["(?:x{2,}|\\*{2,}|…|ending\\s*(?:with\\s*)?|a/c\\s*(?:no\\.?\\s*)?)(\\d{4})\\b"]
+}

@@ -1,0 +1,1101 @@
+{
+ "version": "area_rules_v1",
+ "date": "2026-12-20",
+ "labels": "smart-human pipeline (phase2/labelled_messages.jsonl): entity_type, type, direction, counterparty_category",
+ "areas": [
+  "account_freeze",
+  "bank_bounces",
+  "credit_overdue",
+  "report_error",
+  "gold_loan",
+  "costly_loan",
+  "due_soon",
+  "loan_applications",
+  "credit_cards",
+  "employer_contributions",
+  "income",
+  "business_income",
+  "people_flows",
+  "unusual_month",
+  "bank_fees",
+  "insurance",
+  "vehicle_legal",
+  "scams_fraud",
+  "trading_platforms",
+  "rentals",
+  "bank_limits",
+  "mandates_subscriptions",
+  "telecom",
+  "utilities",
+  "govt_tax",
+  "paylater_shopping",
+  "savings",
+  "food_delivery",
+  "health",
+  "education",
+  "travel_rent_lifestyle",
+  "rewards",
+  "praise",
+  "synthesis"
+ ],
+ "special": [
+  "noise",
+  "unmapped"
+ ],
+ "noise_types": [
+  "order_update",
+  "otp",
+  "wallet_topup"
+ ],
+ "offer_types": [
+  "card_offer",
+  "loan_offer",
+  "promo"
+ ],
+ "fact_words": "(?<![a-z])(debited|credited|overdue|bounced|unpaid|outstanding|penalty|rejected|failed|suspended|barred|disconnect\\w*|expired|lapsed|due on|due date|amount due|paid|received|generated)(?![a-z])",
+ "money_words": "(?<![a-z])(debited|credited|spent|withdrawn|transaction of|txn of)(?![a-z])",
+ "lookup_1_type": {
+  "loan_offer": [
+   "costly_loan"
+  ],
+  "card_offer": [
+   "credit_cards"
+  ],
+  "credit_report_pulled": [
+   "loan_applications",
+   "report_error"
+  ],
+  "loan_application": [
+   "loan_applications"
+  ],
+  "loan_rejected": [
+   "loan_applications"
+  ],
+  "loan_approved_pending": [
+   "loan_applications"
+  ],
+  "loan_disbursed": [
+   "loan_applications",
+   "costly_loan"
+  ],
+  "emi_due": [
+   "due_soon"
+  ],
+  "emi_overdue": [
+   "credit_overdue",
+   "due_soon"
+  ],
+  "emi_paid": [
+   "due_soon"
+  ],
+  "bounce_or_penalty": [
+   "bank_bounces"
+  ],
+  "fee_warning": [
+   "bank_fees"
+  ],
+  "mandate_upcoming": [
+   "mandates_subscriptions"
+  ],
+  "insurance": [
+   "insurance"
+  ],
+  "recharge_due": [
+   "telecom"
+  ],
+  "recharge_done": [
+   "telecom"
+  ],
+  "data_usage": [
+   "telecom"
+  ],
+  "card_statement": [
+   "credit_cards"
+  ],
+  "card_payment": [
+   "credit_cards"
+  ],
+  "bnpl_statement": [
+   "paylater_shopping"
+  ],
+  "bnpl_spend": [
+   "paylater_shopping"
+  ]
+ },
+ "lookup_2a_pair": [
+  {
+   "sender_type": "bank",
+   "msg_type": "balance_alert",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "sender_type": "bank",
+   "msg_type": "service_notice",
+   "areas": [
+    "account_freeze"
+   ]
+  },
+  {
+   "sender_type": "lender",
+   "msg_type": "credit",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "sender_type": "lender",
+   "msg_type": "debit",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "sender_type": "wallet",
+   "msg_type": "credit",
+   "areas": [
+    "people_flows",
+    "income",
+    "business_income"
+   ]
+  },
+  {
+   "sender_type": "wallet",
+   "msg_type": "other",
+   "areas": [
+    "business_income",
+    "people_flows"
+   ]
+  },
+  {
+   "sender_type": "lender",
+   "msg_type": "other",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "sender_type": "lender",
+   "msg_type": "promo",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "sender_type": "lender",
+   "msg_type": "service_notice",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "sender_type": "unknown",
+   "msg_type": "service_notice",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "sender_type": "bank",
+   "msg_type": "promo",
+   "areas": [
+    "noise"
+   ]
+  },
+  {
+   "sender_type": "bank",
+   "msg_type": "credit",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "sender_type": "unknown",
+   "msg_type": "credit",
+   "areas": [
+    "income"
+   ]
+  }
+ ],
+ "generic_bill_types": [
+  "bill_due_reminder",
+  "bill_generated",
+  "bill_paid"
+ ],
+ "generic_bill_area": [
+  "due_soon"
+ ],
+ "lookup_3_payee": [
+  {
+   "direction": "debit",
+   "payee_type": "person",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "person_or_unknown_upi",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "person",
+   "areas": [
+    "people_flows",
+    "income",
+    "business_income"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "person_or_unknown_upi",
+   "areas": [
+    "people_flows",
+    "income",
+    "business_income"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "self_transfer",
+   "areas": [
+    "noise"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "self_transfer",
+   "areas": [
+    "noise"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "medical",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "fuel_transport",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "fuel_transport",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "telecom_utility",
+   "areas": [
+    "utilities",
+    "telecom"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "restaurant_cafe",
+   "areas": [
+    "food_delivery"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "food_delivery",
+   "areas": [
+    "food_delivery"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "quick_commerce",
+   "areas": [
+    "food_delivery"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "lender",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "lender",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "goodscore",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "savings_investment",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "direction": "debit",
+   "payee_type": "wallet_topup",
+   "areas": [
+    "noise"
+   ]
+  },
+  {
+   "direction": "credit",
+   "payee_type": "cash",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "direction": "bnpl_spend",
+   "payee_type": "quick_commerce",
+   "areas": [
+    "paylater_shopping"
+   ]
+  },
+  {
+   "direction": "bnpl_spend",
+   "payee_type": "telecom_utility",
+   "areas": [
+    "paylater_shopping"
+   ]
+  },
+  {
+   "direction": "bnpl_spend",
+   "payee_type": "food_delivery",
+   "areas": [
+    "paylater_shopping"
+   ]
+  },
+  {
+   "direction": "bnpl_spend",
+   "payee_type": "person",
+   "areas": [
+    "paylater_shopping"
+   ]
+  }
+ ],
+ "lookup_2b_sender": {
+  "telecom": [
+   "telecom"
+  ],
+  "utility": [
+   "utilities"
+  ],
+  "govt_tax": [
+   "govt_tax"
+  ],
+  "govt_fine": [
+   "vehicle_legal"
+  ],
+  "govt_id": [
+   "bank_limits"
+  ],
+  "govt_alert": [
+   "scams_fraud"
+  ],
+  "insurer": [
+   "insurance"
+  ],
+  "investment": [
+   "savings"
+  ],
+  "bnpl": [
+   "paylater_shopping"
+  ],
+  "card": [
+   "credit_cards"
+  ],
+  "bureau": [
+   "report_error",
+   "loan_applications"
+  ],
+  "merchant_food": [
+   "food_delivery"
+  ],
+  "merchant_quick_commerce": [
+   "food_delivery"
+  ],
+  "merchant_travel": [
+   "travel_rent_lifestyle"
+  ],
+  "merchant_subscription": [
+   "mandates_subscriptions"
+  ],
+  "merchant_rewards": [
+   "rewards"
+  ],
+  "person": [
+   "people_flows"
+  ],
+  "merchant_ecommerce": [
+   "noise"
+  ],
+  "merchant_fashion": [
+   "noise"
+  ],
+  "merchant_electronics": [
+   "noise"
+  ],
+  "merchant_auto": [
+   "noise"
+  ],
+  "logistics": [
+   "noise"
+  ],
+  "account_aggregator": [
+   "noise"
+  ],
+  "noise": [
+   "noise"
+  ]
+ },
+ "lookup_4_words_classify": {
+  "account_freeze": [
+   "account frozen",
+   "account freeze",
+   "debit freeze",
+   "inoperative",
+   "account blocked"
+  ],
+  "bank_bounces": [
+   "bounced",
+   "insufficient funds",
+   "return charges",
+   "dishonour",
+   "dishonoured",
+   "returned unpaid",
+   "nach return",
+   "ecs return",
+   "cheque return"
+  ],
+  "credit_overdue": [
+   "overdue",
+   "unpaid",
+   "proceedings",
+   "past due"
+  ],
+  "loan_applications": [
+   "salary slips",
+   "enquiry",
+   "inquiry",
+   "application status",
+   "report was checked",
+   "report was accessed",
+   "credit report was accessed"
+  ],
+  "costly_loan": [
+   "instant loan",
+   "pre-approved",
+   "loan disbursed"
+  ],
+  "due_soon": [
+   "due date",
+   "amount due",
+   "bill amount",
+   "payable by",
+   "pay before",
+   "due on"
+  ],
+  "credit_cards": [
+   "card statement",
+   "minimum amount due",
+   "total amount due",
+   "card outstanding",
+   "convert into emi",
+   "convert to emi",
+   "convert into emis"
+  ],
+  "employer_contributions": [
+   "epfo",
+   "epf",
+   "provident fund",
+   "esic",
+   "uan",
+   "pf contribution",
+   "esi contribution"
+  ],
+  "income": [
+   "salary credited",
+   "pension",
+   "stipend",
+   "pm kisan",
+   "pm-kisan",
+   "scholarship"
+  ],
+  "bank_fees": [
+   "amb",
+   "average monthly balance",
+   "minimum balance",
+   "non maintenance",
+   "maintenance charges",
+   "sms charges",
+   "annual fee"
+  ],
+  "insurance": [
+   "sum assured",
+   "premium due",
+   "policy lapsed",
+   "lapsed",
+   "pmjjby",
+   "pmsby",
+   "renewal premium",
+   "policy renewal"
+  ],
+  "vehicle_legal": [
+   "challan",
+   "e-challan",
+   "echallan",
+   "puc",
+   "pollution under control",
+   "parivahan",
+   "driving licence",
+   "driving license",
+   "vehicle number"
+  ],
+  "scams_fraud": [
+   "sanchar saathi",
+   "sancharsaathi",
+   "lottery"
+  ],
+  "trading_platforms": [
+   "forex",
+   "cfd",
+   "crypto",
+   "bitcoin",
+   "leverage",
+   "trading account"
+  ],
+  "rentals": [
+   "monthly rent",
+   "rent due",
+   "furniture rental",
+   "appliance rental",
+   "monthly rental",
+   "rental payment",
+   "rental due",
+   "furniture",
+   "appliance",
+   "security deposit"
+  ],
+  "bank_limits": [
+   "re-kyc",
+   "rekyc",
+   "update kyc",
+   "video kyc",
+   "limit exceeded",
+   "daily limit"
+  ],
+  "mandates_subscriptions": [
+   "mandate",
+   "autopay",
+   "e-mandate",
+   "emandate",
+   "standing instruction",
+   "auto debit",
+   "auto-debit",
+   "will be debited"
+  ],
+  "telecom": [
+   "recharge",
+   "data quota",
+   "daily data",
+   "data pack",
+   "validity",
+   "prepaid",
+   "postpaid",
+   "barred",
+   "broadband",
+   "plan expiry",
+   "plan expires",
+   "fiber"
+  ],
+  "utilities": [
+   "electricity bill",
+   "electricity",
+   "bijli",
+   "power bill",
+   "units consumed",
+   "lpg",
+   "cylinder",
+   "gas booking",
+   "piped gas",
+   "water bill",
+   "meter reading"
+  ],
+  "govt_tax": [
+   "property tax",
+   "house tax",
+   "nagar nigam",
+   "nagar palika",
+   "municipal corporation",
+   "jal kar",
+   "water tax",
+   "house id",
+   "income tax",
+   "itr",
+   "tds",
+   "26as"
+  ],
+  "paylater_shopping": [
+   "pay later",
+   "paylater",
+   "bnpl",
+   "no cost emi",
+   "credit line"
+  ],
+  "savings": [
+   "fixed deposit",
+   "recurring deposit",
+   "mutual fund",
+   "folio",
+   "nav",
+   "sip",
+   "units allotted",
+   "digital gold",
+   "gold savings",
+   "ppf",
+   "sukanya",
+   "nps"
+  ],
+  "food_delivery": [
+   "order delivered",
+   "delivery partner",
+   "groceries",
+   "grocery",
+   "restaurant"
+  ],
+  "health": [
+   "hospital",
+   "pharmacy",
+   "medicine",
+   "clinic",
+   "diagnostic",
+   "lab test",
+   "doctor"
+  ],
+  "education": [
+   "school fee",
+   "school fees",
+   "tuition",
+   "college fee",
+   "exam fee",
+   "course fee"
+  ],
+  "travel_rent_lifestyle": [
+   "pnr",
+   "flight",
+   "train",
+   "booking confirmed",
+   "bus ticket",
+   "hotel booking",
+   "petrol",
+   "fastag",
+   "toll plaza",
+   "gym"
+  ],
+  "rewards": [
+   "reward points",
+   "coins",
+   "redeem"
+  ],
+  "business_income": [
+   "commission",
+   "settled to",
+   "for business",
+   "merchant settlement"
+  ],
+  "gold_loan": [
+   "gold loan",
+   "gold ornaments",
+   "margin call",
+   "auction of",
+   "pledged gold"
+  ]
+ },
+ "word_only_areas": [
+  "account_freeze",
+  "bank_limits",
+  "business_income",
+  "education",
+  "employer_contributions",
+  "gold_loan",
+  "govt_tax",
+  "health",
+  "income",
+  "rentals",
+  "rewards",
+  "savings",
+  "scams_fraud",
+  "trading_platforms",
+  "utilities",
+  "vehicle_legal"
+ ],
+ "word_guide": {
+  "business_income": [
+   "commission",
+   "settled to",
+   "for business",
+   "merchant settlement"
+  ],
+  "insurance": [
+   "sum assured",
+   "premium due",
+   "policy lapsed",
+   "lapsed",
+   "pmjjby",
+   "pmsby",
+   "renewal premium",
+   "policy renewal",
+   "insurance",
+   "premium",
+   "renewal",
+   "two wheeler",
+   "two-wheeler",
+   "motor insurance",
+   "vehicle insurance",
+   "health insurance",
+   "group insurance",
+   "credit shield",
+   "loan insurance",
+   "insurance charges"
+  ],
+  "bank_bounces": [
+   "bounced",
+   "insufficient funds",
+   "return charges",
+   "dishonour",
+   "dishonoured",
+   "returned unpaid",
+   "nach return",
+   "ecs return",
+   "cheque return",
+   "bounce",
+   "insufficient balance",
+   "mandate return"
+  ],
+  "mandates_subscriptions": [
+   "mandate",
+   "autopay",
+   "e-mandate",
+   "emandate",
+   "standing instruction",
+   "auto debit",
+   "auto-debit",
+   "will be debited",
+   "subscription",
+   "membership"
+  ],
+  "bank_fees": [
+   "amb",
+   "average monthly balance",
+   "minimum balance",
+   "non maintenance",
+   "maintenance charges",
+   "sms charges",
+   "annual fee",
+   "surcharge",
+   "wallet load",
+   "card fee",
+   "joining fee"
+  ],
+  "employer_contributions": [
+   "epfo",
+   "epf",
+   "provident fund",
+   "esic",
+   "uan",
+   "pf contribution",
+   "esi contribution",
+   "employer share",
+   "contribution received"
+  ],
+  "income": [
+   "salary credited",
+   "pension",
+   "stipend",
+   "pm kisan",
+   "pm-kisan",
+   "scholarship",
+   "salary",
+   "payroll",
+   "dbt",
+   "subsidy"
+  ],
+  "credit_cards": [
+   "card statement",
+   "minimum amount due",
+   "total amount due",
+   "card outstanding",
+   "convert into emi",
+   "convert to emi",
+   "convert into emis",
+   "credit limit",
+   "card bill",
+   "revolving",
+   "finance charges",
+   "interest charged"
+  ],
+  "rentals": [
+   "monthly rent",
+   "rent due",
+   "furniture rental",
+   "appliance rental",
+   "monthly rental",
+   "rental payment",
+   "rental due",
+   "furniture",
+   "appliance",
+   "security deposit"
+  ],
+  "health": [
+   "hospital",
+   "pharmacy",
+   "medicine",
+   "clinic",
+   "diagnostic",
+   "lab test",
+   "doctor"
+  ],
+  "vehicle_legal": [
+   "challan",
+   "e-challan",
+   "echallan",
+   "puc",
+   "pollution under control",
+   "parivahan",
+   "driving licence",
+   "driving license",
+   "vehicle number"
+  ],
+  "food_delivery": [
+   "order delivered",
+   "delivery partner",
+   "groceries",
+   "grocery",
+   "restaurant"
+  ],
+  "account_freeze": [
+   "account frozen",
+   "account freeze",
+   "debit freeze",
+   "inoperative",
+   "account blocked",
+   "account has been blocked",
+   "dormant",
+   "lien",
+   "reactivate",
+   "reactivation"
+  ],
+  "paylater_shopping": [
+   "pay later",
+   "paylater",
+   "bnpl",
+   "no cost emi",
+   "credit line"
+  ],
+  "due_soon": [
+   "due date",
+   "amount due",
+   "bill amount",
+   "payable by",
+   "pay before",
+   "due on",
+   "emi due"
+  ],
+  "scams_fraud": [
+   "sanchar saathi",
+   "sancharsaathi",
+   "lottery",
+   "cyber fraud",
+   "chakshu"
+  ],
+  "rewards": [
+   "reward points",
+   "coins",
+   "redeem"
+  ],
+  "report_error": [
+   "credit report",
+   "cibil",
+   "experian",
+   "crif",
+   "equifax",
+   "credit score",
+   "wrongly reported"
+  ],
+  "gold_loan": [
+   "gold loan",
+   "gold ornaments",
+   "margin call",
+   "auction of",
+   "pledged gold",
+   "auction",
+   "pledged",
+   "ltv"
+  ],
+  "costly_loan": [
+   "instant loan",
+   "pre-approved",
+   "loan disbursed",
+   "disbursal",
+   "salary advance",
+   "payday"
+  ],
+  "loan_applications": [
+   "salary slips",
+   "enquiry",
+   "inquiry",
+   "application status",
+   "report was checked",
+   "report was accessed",
+   "credit report was accessed",
+   "loan application",
+   "rejected",
+   "not approved",
+   "submit documents"
+  ],
+  "savings": [
+   "fixed deposit",
+   "recurring deposit",
+   "mutual fund",
+   "folio",
+   "nav",
+   "sip",
+   "units allotted",
+   "digital gold",
+   "gold savings",
+   "ppf",
+   "sukanya",
+   "nps"
+  ],
+  "bank_limits": [
+   "re-kyc",
+   "rekyc",
+   "update kyc",
+   "video kyc",
+   "limit exceeded",
+   "daily limit",
+   "kyc",
+   "transaction limit",
+   "aadhaar",
+   "link pan",
+   "digital blocking",
+   "crossed its limit",
+   "credit turnover",
+   "blocked for digital"
+  ],
+  "telecom": [
+   "recharge",
+   "data quota",
+   "daily data",
+   "data pack",
+   "validity",
+   "prepaid",
+   "postpaid",
+   "barred",
+   "broadband",
+   "plan expiry",
+   "plan expires",
+   "fiber"
+  ],
+  "credit_overdue": [
+   "overdue",
+   "unpaid",
+   "proceedings",
+   "past due",
+   "collection agent",
+   "asset reconstruction",
+   "reconstruction",
+   "assigned to",
+   "debt sold"
+  ],
+  "trading_platforms": [
+   "forex",
+   "cfd",
+   "crypto",
+   "bitcoin",
+   "leverage",
+   "trading account",
+   "demat",
+   "mt5"
+  ],
+  "travel_rent_lifestyle": [
+   "pnr",
+   "flight",
+   "train",
+   "booking confirmed",
+   "bus ticket",
+   "hotel booking",
+   "petrol",
+   "fastag",
+   "toll plaza",
+   "gym",
+   "housing",
+   "pg",
+   "rent agreement",
+   "brokerage",
+   "car rental",
+   "self drive"
+  ],
+  "education": [
+   "school fee",
+   "school fees",
+   "tuition",
+   "college fee",
+   "exam fee",
+   "course fee"
+  ],
+  "govt_tax": [
+   "property tax",
+   "house tax",
+   "nagar nigam",
+   "nagar palika",
+   "municipal corporation",
+   "jal kar",
+   "water tax",
+   "house id",
+   "income tax",
+   "itr",
+   "tds",
+   "26as"
+  ],
+  "utilities": [
+   "electricity bill",
+   "electricity",
+   "bijli",
+   "power bill",
+   "units consumed",
+   "lpg",
+   "cylinder",
+   "gas booking",
+   "piped gas",
+   "water bill",
+   "meter reading",
+   "water supply"
+  ]
+ },
+ "unmapped_reasons": {
+  "money_no_payee": "a money message whose payee type is unknown (N7 gap)",
+  "label_gap": "no label or word decides the area"
+ }
+}

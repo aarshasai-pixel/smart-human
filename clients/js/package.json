@@ -1,0 +1,23 @@
+{
+  "name": "@arthvit/smart-human-client",
+  "version": "0.3.0",
+  "description": "HTTP client and OpenAPI spec of the smart-human insight agent tools, for agent-platform",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts", "spec.js", "openapi.json"],
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,56 @@
+# Limits that the handover limits.toml (Anvesh, spike values) does not carry. Merged UNDER limits.toml:
+# a key in limits.toml wins. Same key names as the handover (max_usd, max_output_tokens, effort), plus max_tokens and
+# max_seconds, which our agent loop also enforces. Like the handover's, these stop runaway loops; they are not cost
+# targets (00_SYSTEM §7, P5).
+# Proposed by Claude on 21 Dec 2026, sized from the prompts' work per session (not measured yet).
+# Tune from the first TEST01 runs and the dev-user runs; then change status to "reviewed <date>".
+status = "proposed by Claude 21 Dec 2026; tune from the first runs"
+
+[investigator]
+# The handover sets max_tool_calls, max_usd, max_output_tokens and effort. These are the guards it leaves out.
+max_proposals = 80            # T6 calls per run before limit_reached. Ours: about 2.5 per area across 34 areas.
+max_tokens = 3_000_000        # input + output over the session. Spike: about $4.3–5 at about 200 calls. Context trimming keeps each turn under 650k characters.
+max_seconds = 1500            # under Cloud Tasks' 30-minute limit (D2 option A), leaving about 5 minutes for the code steps after it
+
+[auditor]
+# One session per finding (BUILD_PLAN step 9). Tier 1 opens every cited ID (a D4 finding cites about 10–15), and
+# Tier 2 runs about 5–10 searches for counter-evidence, who, time and current state.
+max_tool_calls = 20           # the prompt's budget is about 15; the platform allows an AGENT step 120 s per attempt
+max_usd = 0.60
+max_output_tokens = 6000      # the per-claim verdict JSON with reasons
+effort = "medium"
+max_tokens = 400_000
+max_seconds = 110            # under the platform's 120 s attempt
+
+[auditor_run]
+# Across all findings in one run. When a limit is hit, the findings not yet audited go to the didn't-finish list (A8).
+max_findings = 80             # same as investigator.max_proposals
+max_usd = 30.0
+parallel_sessions = 4         # findings audited at once; each session is independent (A5)
+
+[writer]
+# One message per finding (BUILD_PLAN step 13). It mostly re-reads the finding, its calc/ref/how-to entries and memory.
+max_tool_calls = 8
+max_usd = 0.10
+max_output_tokens = 3000
+effort = "low"
+max_tokens = 60_000
+max_seconds = 120
+
+[message]
+# Checked by code in submit_message. A message over these limits is refused, and the writer is asked once to shorten it.
+hook_max_chars = 90           # the lock-screen line
+text_max_chars = 700
+text_max_chars_d4 = 1000      # a D4 plan needs room for first, second, third
+reply_brief_min = 2
+reply_brief_max = 4
+stale_hedge_days = 3          # claims older than this at send need "as of <date>" or "if you haven't already" (audit fix, Nov)
+
+[verify_support]
+# One small call per (claim, sentence) pair from T6 check 5 and the auditor. Answer is one word plus one sentence.
+max_tool_calls = 1
+max_usd = 0.02
+max_output_tokens = 300
+effort = "minimal"
+max_tokens = 8_000
+max_seconds = 30

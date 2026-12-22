@@ -1,0 +1,47 @@
+# Roles of the LLM steps: which prompt, which tools, which model. Adding a role is configuration (BUILD_PLAN §5).
+# model = "" uses [llm] model from the environment config. thinking: minimal | low | medium | high (Gemini).
+# done_tool: calling it ends the session (the role's structured answer).
+
+[investigator]
+prompt = "investigator"
+thinking = "high"
+model = ""
+tools = ["t1_facets", "t1_search", "t1_get", "t1_count", "t1_timeline",
+         "t2_outline", "t2_section", "t2_fact", "t2_changes", "t2_memory", "t2_current_state", "t2_profile_page",
+         "t3_calc", "t3_calc_list", "t3_get",
+         "t4_lookup", "t4_get_ref",
+         "t5_find", "t5_get", "t5_propose",
+         "t6_propose_finding", "record_coverage", "get_finding",
+         "insight_investigator_brief", "insight_finish", "insight_area_brief"]
+done_tool = "insight_finish"
+
+[auditor]
+prompt = "auditor"
+thinking = "medium"
+model = ""
+tools = ["t1_facets", "t1_search", "t1_get", "t1_count", "t1_timeline",
+         "t2_outline", "t2_section", "t2_fact", "t2_current_state", "t2_memory", "t2_profile_page",
+         "t3_get", "t4_get_ref", "t5_get", "get_finding", "submit_verdict"]
+done_tool = "submit_verdict"
+
+[writer]
+prompt = "writer"
+thinking = "low"
+model = ""
+tools = ["get_finding", "t2_memory", "t2_current_state", "t2_profile_page", "t3_get", "t4_get_ref", "t5_get", "submit_message"]
+done_tool = "submit_message"
+
+[verify_support]
+prompt = "verify_support"
+thinking = "low"
+# T4 gold set (T4 §10 test 9) decides; the prompt asked for a small model. Gemini: flash-lite.
+model = "gemini-2.5-flash-lite"
+tools = ["submit_support"]
+done_tool = "submit_support"
+
+[t4_lookup]
+prompt = "t4_lookup"
+thinking = "low"
+model = ""
+tools = []
+done_tool = ""
