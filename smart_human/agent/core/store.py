@@ -156,6 +156,21 @@ class GcsStore(Store):
     def exists(self, key):
         return self.bucket.blob(self._name(key)).exists()
 
+    def get_json(self, key, default=None):
+        from google.api_core.exceptions import NotFound
+        try:
+            return json.loads(self.get_text(key))
+        except NotFound:
+            return default
+
+    def read_jsonl(self, key):
+        from google.api_core.exceptions import NotFound
+        try:
+            text = self.get_text(key)
+        except NotFound:
+            return []
+        return [json.loads(l) for l in text.splitlines() if l.strip()]
+
     def get_bytes(self, key):
         return self.bucket.blob(self._name(key)).download_as_bytes()
 

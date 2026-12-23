@@ -160,27 +160,15 @@ def record_coverage(ctx, args):
     if bad:
         raise ToolError("unknown_query", f"these query IDs were not returned by a T1 call in this run: {', '.join(bad[:10])}")
     finds = list(args.get("finding_ids") or [])
-    discovery = ctx.state.get("_session_phase") == "discovery"
-    if discovery:
-        have = {c.get("candidate_id"): c for c in ctx.rows("candidates.jsonl")}
-        if [f for f in finds if f not in have]:
-            raise ToolError("unknown_finding", "cite candidate IDs returned by record_candidate")
-        if status == "findings":
-            if not finds:
-                raise ToolError("missing_input", "findings needs the candidate IDs returned by record_candidate for this area")
-            wrong = [fid for fid in finds if (have.get(fid) or {}).get("area") != area]
-            if wrong:
-                raise ToolError("bad_input", "candidate IDs must belong to this area")
-    else:
-        have = {f.get("finding_id"): f for f in ctx.rows("findings.jsonl")}
-        if [f for f in finds if f not in have]:
-            raise ToolError("unknown_finding", "cite finding IDs returned by t6_propose_finding")
-        if status == "findings":
-            if not finds:
-                raise ToolError("missing_input", "findings needs the finding IDs returned by t6_propose_finding for this area")
-            wrong = [fid for fid in finds if (have.get(fid) or {}).get("area") != area]
-            if wrong:
-                raise ToolError("bad_input", "finding IDs must belong to this area")
+    have = {f.get("finding_id"): f for f in ctx.rows("findings.jsonl")}
+    if [f for f in finds if f not in have]:
+        raise ToolError("unknown_finding", "cite finding IDs returned by t6_propose_finding")
+    if status == "findings":
+        if not finds:
+            raise ToolError("missing_input", "findings needs the finding IDs returned by t6_propose_finding for this area")
+        wrong = [fid for fid in finds if (have.get(fid) or {}).get("area") != area]
+        if wrong:
+            raise ToolError("bad_input", "finding IDs must belong to this area")
     if status == "nothing_found" and not qs:
         raise ToolError("missing_input", "nothing_found needs the query IDs of the searches that found nothing")
     if status == "nothing_found":
@@ -266,6 +254,25 @@ def mark_candidate_proposed(ctx, finding_id):
     if not row:
         return
     ctx.replace_row("candidates.jsonl", dict(row, status="proposed", finding_id=finding_id))
+
+
+def drop_finding(ctx, args):
+    fid = str(args.get("finding_id") or ctx.state.get("_finding_id") or "").strip()
+    reason = str(args.get("reason") or "").strip()
+    if reason not in DROP_REASONS:
+        raise ToolError("bad_input", f"reason must be one of {', '.join(DROP_REASONS)}")
+    row = next((f for f in ctx.rows("findings.jsonl") if f.get("finding_id") == fid), None)
+    if not row:
+        raise ToolError("not_found", f"no finding {fid} in this run")
+    if row.get("status") not in ("draft", "proposed"):
+        raise ToolError("bad_input", f"finding {fid} is already {row.get('status')}")
+    ctx.replace_row("findings.jsonl", dict(row, status="removed", status_reason=reason,
+                                           drop_note=str(args.get("note") or "")))
+    have = {d.get("item") for d in ctx.run.didnt_finish}
+    if fid not in have:
+        ctx.run.didnt_finish.append(dict(item=fid, reason=f"finding dropped: {reason}"))
+        ctx.save_run()
+    return dict(dropped=True, finding_id=fid, reason=reason)
 
 
 def get_finding(ctx, args):
@@ -507,8 +514,7 @@ def submit_message(ctx, args):
 
 
 def register(reg):
-    reg.tool("record_coverage", "Record what you did with an area: findings (with the finding IDs for that area; in a discovery session, "
-             "the candidate IDs from record_candidate), nothing_found (with the T1 query IDs "
+    reg.tool("record_coverage", "Record what you did with an area: findings (with the finding IDs for that area), nothing_found (with the T1 query IDs "
              "of the searches that targeted it, and, when the area has items, at least 3 of them read in full with t1_get listed in "
              "dismissed with a reason), not_enough_data, or skipped (only for an area with no items). Every area on the map needs one.",
              schema(dict(area=S(), status=S(" | ".join(COVERAGE_STATUSES)), query_ids=L(S()), finding_ids=L(S()), note=S(),
@@ -526,6 +532,10 @@ def register(reg):
              "reason is not_supported, duplicate, promo or ask_user.",
              schema(dict(candidate_id=S(), reason=S(" | ".join(DROP_REASONS)), note=S()),
                     ["candidate_id", "reason"]), roles=("investigator",))(drop_candidate)
+    reg.tool("drop_finding", "Investigation session: drop this finding when the evidence does not support it. "
+             "reason is not_supported, duplicate, promo or ask_user.",
+             schema(dict(finding_id=S(), reason=S(" | ".join(DROP_REASONS)), note=S()),
+                    ["finding_id", "reason"]), roles=("investigator",))(drop_finding)
     reg.tool("get_finding", "Read one finding of this run by its ID.", schema(dict(finding_id=S()), ["finding_id"]),
              roles=("investigator", "auditor", "writer"))(get_finding)
     claim = O(dict(index=I("0-based index of the finding claim"), result=S(" | ".join(CLAIM_RESULTS)),

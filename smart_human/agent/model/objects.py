@@ -10,7 +10,7 @@ CLAIM_TYPES = ("data", "knowledge", "derived")
 STRENGTHS = ("is", "likely")
 PERSONS = ("holder", "family", "unknown")
 DEPTHS = ("D1", "D2", "D3", "D4")
-FINDING_STATUSES = ("proposed", "passed", "fixed", "held", "removed", "sent")
+FINDING_STATUSES = ("draft", "proposed", "passed", "fixed", "held", "removed", "sent")
 END_STATUSES = ("held", "removed", "sent")  # A8: a finding ends the run in one of these, or on didnt_finish
 
 

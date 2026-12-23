@@ -221,33 +221,20 @@ def coverage_check(ctx, args):
 
 
 def dedupe_tier0(ctx, args):
-    from smart_human.agent.tools.resolve import resolve
-    from smart_human.agent.tools.t6_propose import checks as C
     rows = ctx.rows("findings.jsonl")
     by_key = {}
     for f in rows:
         if OPEN(f):
             by_key.setdefault(f.get("insight_key"), []).append(f["finding_id"])
     merge = {k: v for k, v in by_key.items() if len(v) > 1}
-    cache_d = {}
-
-    def cache(i):
-        if i not in cache_d:
-            cache_d[i] = resolve(ctx, i)
-        return cache_d[i]
-
     held = []
     for f in rows:
         if not OPEN(f):
             continue
-        problems = C.c2_ids(ctx, f, cache) + C.c3_numbers(ctx, f, cache)[0] + C.c7_time(ctx, f)
         related = sorted(set(f.get("related") or []) | {i for i in by_key.get(f.get("insight_key"), []) if i != f["finding_id"]})
-        if problems:
-            f = dict(f, status="held", status_reason="tier0: " + "; ".join(f"[check {p['check']}] {p['problem']}" for p in problems)[:500],
-                     related=related)
-            held.append(f["finding_id"])
-            ctx.replace_row("findings.jsonl", f)
-        elif related != list(f.get("related") or []):
+        # Investigator sessions store the model's finding; the per-finding investigation and the auditor judge it.
+        # Tier 0 only links findings that share a key.
+        if related != list(f.get("related") or []):
             ctx.replace_row("findings.jsonl", dict(f, related=related))
     rep = dict(findings=len(rows), same_key_groups=len(merge), merge_candidates=merge, held_by_tier0=held,
                note="dedupe links findings that share a key (related); merging them needs the dedupe spec")
@@ -530,6 +517,20 @@ def insight_finish(ctx, args):
     scope = args.get("scope") or ""
     group_only = str(scope).startswith("group:")
     candidate_only = str(scope).startswith("candidate:")
+    finding_only = str(scope).startswith("finding:")
+    if finding_only:
+        fid = str(scope).split(":", 1)[1]
+        row = next((f for f in ctx.rows("findings.jsonl") if f.get("finding_id") == fid), None)
+        if not row:
+            return dict(status="rejected", gates_failed=[f"no finding {fid}"], open_areas=[],
+                        findings=len(ctx.rows("findings.jsonl")))
+        if row.get("status") not in ("proposed", "removed"):
+            return dict(status="rejected",
+                        gates_failed=["investigate the finding, then t6_propose_finding with its finding_id, or drop_finding"],
+                        open_areas=[], findings=len(ctx.rows("findings.jsonl")))
+        ctx.state["_finish_ok"] = True
+        ctx.put(f"finish/finding-{fid.replace(':', '-').replace('/', '-')}.json", dict(scope=scope, finding_id=fid))
+        return dict(status="finished", scope=scope, findings=len(ctx.rows("findings.jsonl")))
     if candidate_only:
         cid = str(scope).split(":", 1)[1]
         row = next((c for c in ctx.rows("candidates.jsonl") if c.get("candidate_id") == cid), None)

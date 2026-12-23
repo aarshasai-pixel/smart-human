@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from smart_human.agent.core.errors import is_error
+from smart_human.agent.llm.base import total_tokens
 
 DEFAULT_LIMITS = dict(max_tool_calls=50, max_tokens=500_000, max_cost_usd=1.0, max_seconds=600)
 
@@ -105,7 +106,7 @@ def status_line(ctx, role, calls_used, calls_left, usd_left):
     line = dict(calls_used=calls_used, calls_left=calls_left, usd_left=round(usd_left, 2),
                 open_areas=open_areas, calls_since_last_close=since)
     if since >= int(nudges.get("calls_without_closing") or 15):
-        line["nudge"] = "record a candidate or mark an area" if ctx.state.get("_session_phase") == "discovery" else "propose or mark an area"
+        line["nudge"] = "propose a finding or mark an area" if ctx.state.get("_session_phase") == "propose" else "propose or mark an area"
     if calls_left <= int(nudges.get("wrap_up_calls_left") or 30):
         line["nudge"] = "start wrapping up"
     return line
@@ -165,10 +166,11 @@ def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="in
             if role == "investigator":
                 ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
             return res
-        toks = sum(v for v in (r.usage or {}).values() if isinstance(v, (int, float)))
+        toks = total_tokens(r.usage)
         res.tokens += toks
         res.cost += r.cost or 0.0
-        ctx.trace.event(tool=f"llm:{role}", tokens=toks, cost=r.cost, duration=time.time() - t1, calls=[c["name"] for c in r.calls])
+        ctx.trace.event(tool=f"llm:{role}", tokens=toks, usage=dict(r.usage or {}), model=getattr(r, "model", None), cost=r.cost,
+                        duration=time.time() - t1, calls=[c["name"] for c in r.calls])
         msgs.append(dict(role="model", text=r.text, calls=r.calls, raw=r.raw))
         if r.text:
             res.text = r.text
@@ -182,10 +184,13 @@ def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="in
                     if r.text:
                         msgs.append(dict(role="model", text=r.text, calls=[], raw=r.raw))
                     phase = ctx.state.get("_session_phase")
-                    if phase == "discovery":
-                        nxt = ("You stopped without a successful insight_finish. Continue discovery: search every "
-                               "open area, record_candidate for each issue worth a deep look, and call insight_finish again. "
-                               "Do not call t6_propose_finding in this session. Do not mark an area with items as not_enough_data.")
+                    if phase == "propose":
+                        nxt = ("You stopped without a successful insight_finish. Continue: search every "
+                               "open area, propose each finding in the standard structure with evidence, and call insight_finish again. "
+                               "Do not mark an area with items as not_enough_data.")
+                    elif phase == "investigate":
+                        nxt = ("You stopped without a successful insight_finish. Continue this finding: read the evidence, "
+                               "then t6_propose_finding with its finding_id or drop_finding, and call insight_finish again.")
                     elif phase == "deep":
                         nxt = ("You stopped without a successful insight_finish. Continue this candidate: read the evidence, "
                                "then t6_propose_finding or drop_candidate, and call insight_finish again.")
@@ -216,7 +221,7 @@ def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="in
                     out["status"] = st
             res.calls.append(dict(name=c["name"], args=c.get("args"), error=out.get("error") if isinstance(out, dict) else None))
             results.append(dict(id=c.get("id"), name=c["name"], result=out))
-            if c["name"] in ("record_coverage", "t6_propose_finding", "insight_finish", "record_candidate", "drop_candidate"):
+            if c["name"] in ("record_coverage", "t6_propose_finding", "insight_finish", "record_candidate", "drop_candidate", "drop_finding"):
                 ctx.state["_last_close_calls"] = res.tool_calls
             finish_st = (out.get("finish_status") or out.get("status")) if isinstance(out, dict) else None
             if c["name"] == done_tool and isinstance(out, dict) and finish_st == "rejected" and not extended:

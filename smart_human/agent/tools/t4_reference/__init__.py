@@ -24,6 +24,7 @@ from datetime import date, timedelta
 from smart_human.agent.core import numbers
 from smart_human.agent.core.errors import ToolError
 from smart_human.agent.core.mask import EMAIL, PHONE
+from smart_human.agent.llm.base import total_tokens
 from smart_human.agent.tools.base import S, schema
 from smart_human.agent.tools.t4_reference.fetch import HttpFetcher, domain_of, fetch_page
 
@@ -288,8 +289,8 @@ def lookup(ctx, args):
     ctx.shared.append_jsonl("lookup_log.jsonl", dict(ref_id=ref_id, question=q, kind=kind, entity=entity, status=status,
                                                      queries=res.queries, cost=res.cost, run_id=ctx.run.run_id, at=today))
     if ctx.trace:
-        ctx.trace.event(tool="t4_search", inp=dict(q=q, kind=kind), output_ids=[ref_id], tokens=sum(res.usage.values()) if res.usage else 0,
-                        cost=res.cost)
+        ctx.trace.event(tool="t4_search", inp=dict(q=q, kind=kind), output_ids=[ref_id], tokens=total_tokens(res.usage),
+                        usage=dict(res.usage or {}), cost=res.cost)
     return rec
 
 
