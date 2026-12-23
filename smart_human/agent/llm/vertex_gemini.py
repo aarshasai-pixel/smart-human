@@ -110,8 +110,10 @@ class GeminiProvider(Provider):
             if m["role"] == "user":
                 out.append({"role": "user", "parts": [{"text": m["text"]}]})
             elif m["role"] == "model":
-                if m.get("raw"):
-                    out.append(m["raw"])
+                raw = m.get("raw")
+                raw_parts = (raw.get("parts") if isinstance(raw, dict) else None) or []
+                if raw_parts:
+                    out.append(raw)
                 else:
                     parts = ([{"text": m["text"]}] if m.get("text") else []) + [
                         {"functionCall": {"name": c["name"], "args": c["args"]}} for c in m.get("calls", [])]
@@ -123,7 +125,7 @@ class GeminiProvider(Provider):
                     if r.get("id") and not str(r["id"]).startswith("c"):
                         fr["id"] = r["id"]
                     parts.append({"functionResponse": fr})
-                out.append({"role": "user", "parts": parts})
+                out.append({"role": "user", "parts": parts or [{"text": ""}]})
         return out
 
     # ---------------------------------------------------------------- interface

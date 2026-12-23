@@ -24,6 +24,7 @@ def test_seed_rows_pass_the_platform_write_checks():
         assert not (t["sideEffect"] and t["cacheable"]), t["toolId"]                 # validateTool
         assert t["source"]["package"] == "@arthvit/smart-human-client" and t["source"]["apiVersion"] == "v1"
         assert 100 <= t["timeoutMs"] <= 60000 and t["requiresApproval"] is False
+        assert isinstance(t["description"], str) and len(t["description"]) > 80
     for a in agents.values():
         assert set(a["toolIds"]) <= set(tools), a["agentId"]                          # unknownIds
     for i in intents.values():
@@ -91,6 +92,8 @@ def test_with_real_prompts_every_intent_is_written(tmp_path):
     required = [s["id"] for s in run["planSteps"] if not s["optional"]]
     assert required == ["s1", "s2"]
     assert by["agents"]["area_investigator"]["instructions"].startswith("You are the investigator")
+    assert by["agents"]["area_investigator"]["thinking"] == "medium"
+    assert by["agents"]["finding_auditor"]["thinking"] == "medium"
     review = by["intents"]["insight_review"]
     assert review["planSteps"][-1]["target"] == "insight_close"
     audit = by["intents"]["insight_audit_finding"]

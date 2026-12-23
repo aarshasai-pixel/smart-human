@@ -71,6 +71,17 @@ def test_missing_claim_index_is_refused(ctx):
     assert out.get("error") == "claims_incomplete"
 
 
+def test_verdict_enum_junk_is_stripped(ctx):
+    f = _propose(ctx)
+    args = _pass_verdict(f)
+    args["verdict"] = 'pass"}}]}]; \n'
+    args["claims"][0]["result"] = "supported,severity:"
+    args["finding_checks"][0]["check"] = "who,result:"
+    args["finding_checks"][0]["result"] = "ok,severity:"
+    out = call(ctx, "submit_verdict", _role="auditor", **args)
+    assert out.get("status") == "passed"
+
+
 def test_full_verdict_is_stored(ctx):
     f = _propose(ctx)
     args = _pass_verdict(f)

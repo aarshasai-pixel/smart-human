@@ -12,7 +12,7 @@ import sqlite3
 import threading
 
 LABEL_FIELDS = ("sender_type", "msg_type", "entity", "counterparty", "person")
-FACET_BY = ("source", "sender_type", "msg_type", "entity", "counterparty", "area", "person", "month")
+FACET_BY = ("source", "sender", "sender_type", "msg_type", "entity", "counterparty", "area", "person", "month")
 DISTINCT_BY = ("month", "day", "sender", "counterparty", "amount")
 
 

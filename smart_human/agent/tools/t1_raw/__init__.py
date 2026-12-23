@@ -8,7 +8,7 @@ from collections import OrderedDict
 from datetime import date
 
 from smart_human.agent.core.errors import ToolError
-from smart_human.agent.tools.base import I, L, N, S, schema
+from smart_human.agent.tools.base import I, L, N, S, clean_enum, schema
 from smart_human.agent.tools.t1_raw.index import DISTINCT_BY, FACET_BY, FilterError
 
 ROLES_READ = ("investigator", "auditor")
@@ -63,7 +63,7 @@ def _guard(fn):
 @_guard
 def facets(ctx, args):
     _reject_unknown(args, {"by", "top"})
-    by = args.get("by")
+    by = clean_enum(args.get("by"), FACET_BY)
     if by not in FACET_BY:
         raise ToolError("bad_input", f"by must be one of {', '.join(FACET_BY)}")
     top = max(1, min(int(args.get("top") or 30), 200))

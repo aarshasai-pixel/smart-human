@@ -45,8 +45,8 @@ export const apiSpec = {
     "/v1/insight/context/get": {
       "post": {
         "operationId": "insightContext",
-        "summary": "This run in short: context_id, cut-off and send date, missing and stale sources, what is true now (current state), th...",
-        "description": "This run in short: context_id, cut-off and send date, missing and stale sources, what is true now (current state), the areas with data by investigator group, and how many findings exist. Call it first.",
+        "summary": "Read this run in short before any other work",
+        "description": "Read this run in short before any other work. Returns context_id, data cut-off and send date (YYYY-MM-DD), missing and stale sources, a short current-state list, the areas that have data grouped for the investigator, areas with no data, and how many findings exist. Call it first on a platform step or when you need the run clock. It does not return raw messages, the full profile, or finding bodies. Do not call it to search evidence.",
         "tags": [
           "context"
         ],
@@ -111,8 +111,8 @@ export const apiSpec = {
     "/v1/insight/profile/load": {
       "post": {
         "operationId": "insightLoadProfile",
-        "summary": "Load the user's profile for this run: which profile (contract, built_at, window), whether it is newer than the cut-of...",
-        "description": "Load the user's profile for this run: which profile (contract, built_at, window), whether it is newer than the cut-off, source freshness, and the outline of every section with its status. Read sections with t2_section and values with t2_fact. page_only means only the rendered page exists: read it with t2_profile_page. No profile means: work from raw data. data_sources says where a stage user's data came from.",
+        "summary": "Load which profile this run uses: contract, built_at, window, whether the profile is newer than the cut-off, source f...",
+        "description": "Load which profile this run uses: contract, built_at, window, whether the profile is newer than the cut-off, source freshness, and the outline of every section with status. page_only true means only the rendered page exists: read it with t2_profile_page; t2_outline, t2_section and t2_fact are then unavailable. No profile means work from raw data with t1_*. data_sources reports where a stage user's tables came from, as counts. Do not treat not_built as 'there is nothing'. Do not cite values from this outline; cite fact: IDs from t2_fact or page:<key>#L<n> from t2_profile_page.",
         "tags": [
           "context"
         ],
@@ -177,8 +177,8 @@ export const apiSpec = {
     "/v1/insight/areas/brief": {
       "post": {
         "operationId": "insightAreaBrief",
-        "summary": "Everything to start an area group (or one area) in one call: for each area with data its status, counts, dates, sende...",
-        "description": "Everything to start an area group (or one area) in one call: for each area with data its status, counts, dates, senders, search words, profile facts, three samples read in full, coverage so far and its findings; and the areas with no data (record them as skipped).",
+        "summary": "Start an area group or one area in a single call",
+        "description": "Start an area group or one area in a single call. Inputs: group (an investigator group from insight_context) or area (one area id). Returns, for each area with data: status, item counts, date range, senders, search words, profile facts, up to three samples read in full, coverage so far, findings in that area, and expert questions. Areas with no data are listed separately; record those as skipped. Use this at the start of area work, then search and read with t1_*. Do not treat samples as the full area. Do not call it with neither group nor area.",
         "tags": [
           "context"
         ],
@@ -251,8 +251,8 @@ export const apiSpec = {
     "/v1/insight/investigator/brief": {
       "post": {
         "operationId": "insightInvestigatorBrief",
-        "summary": "The investigator's inputs: run_context, area_map (optionally one group plus unmapped), checker_findings with chk: IDs...",
-        "description": "The investigator's inputs: run_context, area_map (optionally one group plus unmapped), checker_findings with chk: IDs, and profile_outline from the rendered page.",
+        "summary": "The investigator's opening bundle: run_context, the area map (optionally one group plus unmapped), checker findings w...",
+        "description": "The investigator's opening bundle: run_context, the area map (optionally one group plus unmapped), checker findings with chk: IDs, and the profile outline. Optional input group. Use it when a session was not already given this bundle. It is large; do not call it every turn. Prefer insight_area_brief when you only need one group. On a page-only run, open truncated sections with t2_profile_page.",
         "tags": [
           "context"
         ],
@@ -321,8 +321,8 @@ export const apiSpec = {
     "/v1/insight/investigator/finish": {
       "post": {
         "operationId": "insightFinish",
-        "summary": "End the investigation",
-        "description": "End the investigation. Code checks coverage of every has_signal area, phase 4 calculators, a D4 finding or no_d4_reason, and an opportunity finding or no_opportunity_reason.",
+        "summary": "End an investigation session",
+        "description": "End an investigation session. Inputs: scope (group:<group> for a propose session, finding:<id> for an investigation session, candidate:<id> for a deep session, or omit for the closing session), plus no_d4_reason and no_opportunity_reason only when the closing session truly found none. Code checks coverage of every has_signal area in scope, and on a full finish also loan_flow, cash_calendar, a D4 finding or no_d4_reason, and an opportunity or no_opportunity_reason. Returns finished or rejected with gates_failed. Call it only after the session's work is done. Do not call it to skip unread areas.",
         "tags": [
           "findings"
         ],
@@ -406,8 +406,8 @@ export const apiSpec = {
     "/v1/insight/investigator/start": {
       "post": {
         "operationId": "insightInvestigateStart",
-        "summary": "Queue the investigator session for this context",
-        "description": "Queue the investigator session for this context. Returns at once.",
+        "summary": "Plan-only code step: queue the investigator for this context and return at once with job queued",
+        "description": "Plan-only code step: queue the investigator for this context and return at once with job queued. Agents must not call it. A second call while the context is already investigating returns already_investigating. It does not itself search data or write findings.",
         "tags": [
           "steps"
         ],
@@ -481,8 +481,8 @@ export const apiSpec = {
     "/v1/insight/raw/facets": {
       "post": {
         "operationId": "t1Facets",
-        "summary": "What is in the user's raw data: counts of items per label value (sender_type, msg_type, counterparty, entity, area, p...",
-        "description": "What is in the user's raw data: counts of items per label value (sender_type, msg_type, counterparty, entity, area, person, source, month), under optional filters. Use it first, before you know what to search for.",
+        "summary": "See what is in the user's raw data before you know what to search for",
+        "description": "See what is in the user's raw data before you know what to search for. Required input by: one of sender, sender_type, msg_type, counterparty, entity, area, person, source, month. Optional filters: sources (sms, email, doc, bureau, app), sender, sender_type, msg_type, entity, counterparty, area, person (holder|family|unknown), date_from and date_to (YYYY-MM-DD, inclusive, on event_date), text_any, text_all, regex, amount_min and amount_max (parsed amounts, INR). top is how many values to show (default 30, max 200). Returns counts, a query_id, and a hint when a label is unknown. Call this first on a new area. Do not use it to read full message text; follow with t1_search and t1_get.",
         "tags": [
           "raw"
         ],
@@ -575,7 +575,7 @@ export const apiSpec = {
                   },
                   "by": {
                     "type": "string",
-                    "description": "one of source, sender_type, msg_type, entity, counterparty, area, person, month"
+                    "description": "one of source, sender, sender_type, msg_type, entity, counterparty, area, person, month"
                   },
                   "top": {
                     "type": "integer",
@@ -628,7 +628,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t1Search",
         "summary": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words",
-        "description": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words. Returns the true total_matched and one page; use next_cursor for more. Search by labels and payees first, words second.",
+        "description": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words. Same filters as t1_facets. sort is date_asc (default) or date_desc. limit is page size (default 50, max 200). cursor is next_cursor from the previous page. Returns the true total_matched, one page of items with IDs and a text preview, next_cursor, and query_id. Search by labels and payees first, words second. Always read items that matter in full with t1_get before you judge them. Do not treat the preview as the full item. Do not invent IDs.",
         "tags": [
           "raw"
         ],
@@ -774,8 +774,8 @@ export const apiSpec = {
     "/v1/insight/raw/get": {
       "post": {
         "operationId": "t1Get",
-        "summary": "Read up to 50 items in full by ID",
-        "description": "Read up to 50 items in full by ID.",
+        "summary": "Read up to 50 raw items in full by ID (sms:, email:, doc:, bureau:, app:, txn:)",
+        "description": "Read up to 50 raw items in full by ID (sms:, email:, doc:, bureau:, app:, txn:). Required input ids. Returns the full masked items and any not_found IDs. Use this before citing an item, before dismissing an item, and when the auditor checks a claim. Do not pass more than 50 IDs. Do not call it with IDs you have not seen in a tool result.",
         "tags": [
           "raw"
         ],
@@ -850,8 +850,8 @@ export const apiSpec = {
     "/v1/insight/raw/count": {
       "post": {
         "operationId": "t1Count",
-        "summary": "Count items under filters, with a required one-sentence definition; optional distinct_by (month, day, sender, counter...",
-        "description": "Count items under filters, with a required one-sentence definition; optional distinct_by (month, day, sender, counterparty, amount, or a regex with one capture group). Returns a count_id to cite and every ID counted. Every count in a finding must come from here or from a calculator.",
+        "summary": "Count items under the same filters as t1_search, with a required one-sentence definition of what is counted",
+        "description": "Count items under the same filters as t1_search, with a required one-sentence definition of what is counted. Optional distinct_by: month, day, sender, counterparty, amount, or a regex with one capture group. cursor pages the ID list past 500. Returns count_id (cite this), the count, and the IDs counted. Every count in a finding must come from here or from a calculator. Do not count by eye from a search page. Do not omit definition.",
         "tags": [
           "raw"
         ],
@@ -1000,8 +1000,8 @@ export const apiSpec = {
     "/v1/insight/raw/timeline": {
       "post": {
         "operationId": "t1Timeline",
-        "summary": "How often over time: items per day, week or month under filters, with summed amounts and sample IDs",
-        "description": "How often over time: items per day, week or month under filters, with summed amounts and sample IDs.",
+        "summary": "How often matching items occur over time",
+        "description": "How often matching items occur over time. Same filters as t1_search. Required bucket: day, week or month. Returns periods with counts, summed amounts, sample IDs, and query_id. Use it for repeated charges, cut-offs, or missed payments. Do not use it as a substitute for t1_count when a finding states a count.",
         "tags": [
           "raw"
         ],
@@ -1142,8 +1142,8 @@ export const apiSpec = {
     "/v1/insight/profile/outline": {
       "post": {
         "operationId": "t2Outline",
-        "summary": "What is in the user's profile: each section with its status, why, size and warnings",
-        "description": "What is in the user's profile: each section with its status, why, size and warnings. 'not_built' means the profile does not model it (go to raw data), not that there is nothing.",
+        "summary": "What is in the structured profile: each section with status, why, size and warnings",
+        "description": "What is in the structured profile: each section with status, why, size and warnings. not_built means the profile does not model that section; go to raw data. On a page-only run this tool is unavailable; use t2_profile_page. Call it to see which sections exist. Do not cite outline text as a fact ID.",
         "tags": [
           "profile"
         ],
@@ -1208,8 +1208,8 @@ export const apiSpec = {
     "/v1/insight/profile/section": {
       "post": {
         "operationId": "t2Section",
-        "summary": "Read one profile section, or one part of it (path, same syntax as fact IDs)",
-        "description": "Read one profile section, or one part of it (path, same syntax as fact IDs). Lists come in pages (offset, limit up to 100) with an id on every item; anything over 12,000 characters returns too_large with its sub-paths.",
+        "summary": "Read one structured profile section, or one part of it",
+        "description": "Read one structured profile section, or one part of it. Required section. Optional path (same syntax as fact IDs, e.g. loans[0]), offset, and limit (lists, up to 100). Anything over 12,000 characters returns too_large with sub-paths. Unavailable on a page-only run. Do not use this when only the rendered page exists.",
         "tags": [
           "profile"
         ],
@@ -1290,8 +1290,8 @@ export const apiSpec = {
     "/v1/insight/profile/fact": {
       "post": {
         "operationId": "t2Fact",
-        "summary": "Exact profile values by fact ID (fact:<section>.<path>), up to 50, each with as-of date, evidence IDs and warnings",
-        "description": "Exact profile values by fact ID (fact:<section>.<path>), up to 50, each with as-of date, evidence IDs and warnings.",
+        "summary": "Exact structured profile values by fact ID (fact:<section>.<path>), up to 50",
+        "description": "Exact structured profile values by fact ID (fact:<section>.<path>), up to 50. Required fact_ids. Each value comes with as-of date, evidence IDs and warnings. Cite these IDs on profile-based claims when a structured profile exists. Unavailable on a page-only run. Do not invent fact IDs.",
         "tags": [
           "profile"
         ],
@@ -1365,8 +1365,8 @@ export const apiSpec = {
     "/v1/insight/profile/changes": {
       "post": {
         "operationId": "t2Changes",
-        "summary": "What changed in the profile since the previous run (changed, added, removed); first_run on a user's first run",
-        "description": "What changed in the profile since the previous run (changed, added, removed); first_run on a user's first run.",
+        "summary": "What changed in the profile since the previous run: changed, added, removed",
+        "description": "What changed in the profile since the previous run: changed, added, removed. Optional since: previous_run (default) or a stored run id. first_run on a user's first run. Use it on a daily or repeat run. Do not use it as the only source for a finding; confirm in raw data when the claim is about money or dates.",
         "tags": [
           "profile"
         ],
@@ -1435,8 +1435,8 @@ export const apiSpec = {
     "/v1/insight/profile/memory": {
       "post": {
         "operationId": "t2Memory",
-        "summary": "What we have said to the user and what they told us: answers (verbatim; their answer wins on meaning, the data on amo...",
-        "description": "What we have said to the user and what they told us: answers (verbatim; their answer wins on meaning, the data on amounts and dates), messages_sent, open_questions, follow_ups, feedback.",
+        "summary": "What we have said to the user and what they told us: answers (verbatim), messages_sent, open_questions, follow_ups, f...",
+        "description": "What we have said to the user and what they told us: answers (verbatim), messages_sent, open_questions, follow_ups, feedback. Optional kinds: any of those names. The user's answer wins on meaning; the data wins on amounts and dates. Use it so a finding does not repeat a recent message or ignore an answer. Do not treat memory as raw evidence.",
         "tags": [
           "profile"
         ],
@@ -1508,8 +1508,8 @@ export const apiSpec = {
     "/v1/insight/profile/current-state": {
       "post": {
         "operationId": "t2CurrentState",
-        "summary": "What is true right now (account statuses, loans just closed, life changes, already said, data warnings), each line wi...",
-        "description": "What is true right now (account statuses, loans just closed, life changes, already said, data warnings), each line with source and as-of. Every finding must respect it.",
+        "summary": "What is true right now: account statuses, loans just closed, life changes, already said, data warnings",
+        "description": "What is true right now: account statuses, loans just closed, life changes, already said, data warnings. Each line has source and as-of. Every finding must respect it. Call it before proposing or auditing. Do not contradict a closed loan or a frozen account without new evidence.",
         "tags": [
           "profile"
         ],
@@ -1574,8 +1574,8 @@ export const apiSpec = {
     "/v1/insight/profile/page": {
       "post": {
         "operationId": "t2ProfilePage",
-        "summary": "The rendered profile page (n9/profile_v1.1.md), whole or one ## section by number or title",
-        "description": "The rendered profile page (n9/profile_v1.1.md), whole or one ## section by number or title. A section comes with numbered lines; cite a line as page:<key>#L<n>. A long section pages: follow next_offset. When a structured profile exists, prefer fact: IDs from t2_fact.",
+        "summary": "The rendered profile page, whole or one ## section",
+        "description": "The rendered profile page, whole or one ## section. Optional section: number or title (e.g. '9' or the heading). Optional offset: character offset from a previous next_offset (default 0). A section returns numbered lines; cite a line as page:<key>#L<n>. A long section pages: follow next_offset. When a structured profile exists, prefer fact: IDs from t2_fact. On a page-only run this is the profile reader. Do not cite unnumbered page text.",
         "tags": [
           "profile"
         ],
@@ -1648,8 +1648,8 @@ export const apiSpec = {
     "/v1/insight/calc/run": {
       "post": {
         "operationId": "t3Calc",
-        "summary": "Compute a derived number (never do arithmetic yourself)",
-        "description": "Compute a derived number (never do arithmetic yourself). Call t3_calc_list and use that calculator's inputs exactly. Cited numbers are {value, source}. A ledger filter is only for calculators whose inputs include filter. loan_flow takes from and to; cash_calendar takes month. Returns a calc_id to cite.",
+        "summary": "Compute a derived number",
+        "description": "Compute a derived number. The model never does arithmetic. Required name (from t3_calc_list) and inputs as a JSON object or JSON string matching that calculator. Cited numbers are {value, source} where source is the item ID that states the number. A ledger filter is only for calculators whose inputs include filter. loan_flow takes from and to (YYYY-MM). cash_calendar takes month (YYYY-MM). Rates are yearly percents. Amounts are INR. Returns calc_id, result, formula, assumptions and warnings. Cite calc_id on derived claims. Do not invent inputs. Do not pass a filter to a calculator that does not take one.",
         "tags": [
           "calc"
         ],
@@ -1726,8 +1726,8 @@ export const apiSpec = {
     "/v1/insight/calc/list": {
       "post": {
         "operationId": "t3CalcList",
-        "summary": "Every calculator with its inputs, formula and assumptions",
-        "description": "Every calculator with its inputs, formula and assumptions.",
+        "summary": "Every calculator with its inputs, formula, assumptions and status",
+        "description": "Every calculator with its inputs, formula, assumptions and status. Call this before t3_calc so the inputs match. No arguments. Do not guess a calculator name.",
         "tags": [
           "calc"
         ],
@@ -1792,8 +1792,8 @@ export const apiSpec = {
     "/v1/insight/calc/get": {
       "post": {
         "operationId": "t3Get",
-        "summary": "Read a stored calculator result by calc_id",
-        "description": "Read a stored calculator result by calc_id.",
+        "summary": "Read a stored calculator result by calc_id from this run",
+        "description": "Read a stored calculator result by calc_id from this run. Required calc_id. Use it to check a derived claim or to reuse a result. Do not recompute the number yourself.",
         "tags": [
           "calc"
         ],
@@ -1865,7 +1865,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t4Lookup",
         "summary": "Look up outside knowledge with citations: a rule, eligibility, a price or plan, a product type, a regulator list, wha...",
-        "description": "Look up outside knowledge with citations: a rule, eligibility, a price or plan, a product type, a regulator list, what an institution is, or a rate. One precise question; never put the user's data in it. Every knowledge claim must cite a usable sentence (ref:...#sN) from a lookup whose status is found.",
+        "description": "Look up outside knowledge with citations: a rule, eligibility, a price or plan, a product type, a regulator list, what an institution is, or a rate. Required question and kind (rule|eligibility|price_or_plan|product_type|regulator_list|institution|rate). Optional entity and need. One precise question. Never put the user's data, account numbers, phones, emails or names in the question. Returns ref_id, status (found|unsure|not_found), and sentences with ref:...#sN IDs. Every knowledge claim must cite a usable sentence from a lookup whose status is found. Do not use this for the user's own transactions. Do not call it for facts already in the user's data.",
         "tags": [
           "reference"
         ],
@@ -1959,7 +1959,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t4GetRef",
         "summary": "Read a stored lookup (ref:...) or one sentence (ref:...#sN)",
-        "description": "Read a stored lookup (ref:...) or one sentence (ref:...#sN).",
+        "description": "Read a stored lookup (ref:...) or one sentence (ref:...#sN). Required ref_id. Use it to reopen a citation. Do not invent ref IDs.",
         "tags": [
           "reference"
         ],
@@ -2030,8 +2030,8 @@ export const apiSpec = {
     "/v1/insight/howto/find": {
       "post": {
         "operationId": "t5Find",
-        "summary": "Find approved how-to steps for a user action, by area and/or words (e.g",
-        "description": "Find approved how-to steps for a user action, by area and/or words (e.g. area mandates_subscriptions, words 'cancel autopay google pay'). Any finding whose action has steps, an app path or a URL must cite a howto: id from here.",
+        "summary": "Find approved how-to steps for a user action, by area and/or words (for example area mandates_subscriptions, words 'c...",
+        "description": "Find approved how-to steps for a user action, by area and/or words (for example area mandates_subscriptions, words 'cancel autopay'). Optional kind: portal|app|process. Any finding whose action has steps, an app path or a URL must cite a howto: id from here. Drafts are never returned. Do not write app paths from memory.",
         "tags": [
           "howto"
         ],
@@ -2106,8 +2106,8 @@ export const apiSpec = {
     "/v1/insight/howto/get": {
       "post": {
         "operationId": "t5Get",
-        "summary": "Read how-to entries by id (any status)",
-        "description": "Read how-to entries by id (any status).",
+        "summary": "Read how-to entries by id, any status",
+        "description": "Read how-to entries by id, any status. Required ids. Use it to check a cited howto: ID. Do not cite a draft.",
         "tags": [
           "howto"
         ],
@@ -2181,8 +2181,8 @@ export const apiSpec = {
     "/v1/insight/howto/propose": {
       "post": {
         "operationId": "t5Propose",
-        "summary": "Propose a draft how-to entry from an official source (action, areas, steps, fallback, expect, source {url, publisher,...",
-        "description": "Propose a draft how-to entry from an official source (action, areas, steps, fallback, expect, source {url, publisher, quote}, kind). It goes to people for review; it cannot be cited until approved.",
+        "summary": "Propose a draft how-to entry from an official source",
+        "description": "Propose a draft how-to entry from an official source. Required entry as a JSON object: action, areas, steps, fallback, expect, source {url, publisher, quote}, kind. It goes to people for review and cannot be cited until approved. Do not propose a how-to from memory or from a non-official page.",
         "tags": [
           "howto"
         ],
@@ -2263,8 +2263,8 @@ export const apiSpec = {
     "/v1/insight/findings/propose": {
       "post": {
         "operationId": "t6ProposeFinding",
-        "summary": "The only way to return a finding",
-        "description": "The only way to return a finding. Code checks it at once: fields, every cited ID exists, every number in a claim is in that claim's cited sources, money at stake from a calc:, knowledge from a found reference whose quote supports it, a question when the person is unknown, as_of dates, approved how-tos, the subject, a kind and numbered action steps (only a question may have none), and no repeat of a stored finding. Rejections say what to fix; fix and resubmit.",
+        "summary": "The only way a finding enters the run",
+        "description": "The only way a finding enters the run. Required: area, subject, person, depth, title, claims, produced_by. Optional: kind, money_at_stake, deadline, action, questions, related, finding_id. Each claim needs text, type (data|knowledge|derived), support IDs, as_of (YYYY-MM-DD). Support IDs: sms:, email:, doc:, bureau:, app:, txn:, fact:, page:<key>#L<n>, chk:, ref:...#sN, calc:, count:. In a propose or closing session the proposal is stored as a draft and code does not run the T6 checks. In an investigation session, pass finding_id to update that draft to proposed. On a platform one-area run with no session, code runs the exact checks (fields, IDs, numbers, money, knowledge, person, time, how-to, subject, card, repeats) and may reject with problems. kind question needs questions. action needs numbered steps unless kind is question. Do not add numbers that are not in the cited sources. Do not propose a repeat of the same issue.",
         "tags": [
           "findings"
         ],
@@ -2478,6 +2478,10 @@ export const apiSpec = {
                       "type": "string"
                     }
                   },
+                  "finding_id": {
+                    "type": "string",
+                    "description": "investigation only: the draft finding this session is updating"
+                  },
                   "context_id": {
                     "type": "string",
                     "description": "Optional: the context (run) to work on. Left out: the user's active context."
@@ -2530,8 +2534,8 @@ export const apiSpec = {
     "/v1/insight/coverage/record": {
       "post": {
         "operationId": "recordCoverage",
-        "summary": "Record what you did with an area: findings (with the finding IDs for that area; in a discovery session, the candidate...",
-        "description": "Record what you did with an area: findings (with the finding IDs for that area; in a discovery session, the candidate IDs from record_candidate), nothing_found (with the T1 query IDs of the searches that targeted it, and, when the area has items, at least 3 of them read in full with t1_get listed in dismissed with a reason), not_enough_data, or skipped (only for an area with no items). Every area on the map needs one.",
+        "summary": "Record what you did with an area",
+        "description": "Record what you did with an area. Required area and status: findings (with finding_ids for that area), nothing_found (with query_ids of the searches that targeted it, and when the area has items at least min(3, items) of those items read in full with t1_get, listed in dismissed as {id, reason} with reason promo|old_resolved|duplicate|not_users|informational|no_action), not_enough_data, or skipped (only for an area with no items). Every area on the map needs one row. Do not mark nothing_found from search snippets. Do not use skipped or not_enough_data when the area has items.",
         "tags": [
           "findings"
         ],
@@ -2648,8 +2652,8 @@ export const apiSpec = {
     "/v1/insight/findings/get": {
       "post": {
         "operationId": "getFinding",
-        "summary": "Read one finding of this run by its ID",
-        "description": "Read one finding of this run by its ID.",
+        "summary": "Read one finding of this run by ID",
+        "description": "Read one finding of this run by ID. Required finding_id. Returns the stored finding, including claims, status and any verdict. Auditors and writers start here. Investigators use it to reopen a draft. Do not invent finding IDs.",
         "tags": [
           "findings"
         ],
@@ -2720,8 +2724,8 @@ export const apiSpec = {
     "/v1/insight/findings/list": {
       "post": {
         "operationId": "listFindings",
-        "summary": "This run's findings in short form (id, area, title, depth, status, verdict), optionally only one status (proposed | p...",
-        "description": "This run's findings in short form (id, area, title, depth, status, verdict), optionally only one status (proposed | passed | held | removed).",
+        "summary": "This run's findings in short form: id, area, title, depth, status, verdict",
+        "description": "This run's findings in short form: id, area, title, depth, status, verdict. Optional status filter: proposed|passed|held|removed. Use it to see what already exists. Do not treat the short title as the full finding; open it with get_finding.",
         "tags": [
           "findings"
         ],
@@ -2790,8 +2794,8 @@ export const apiSpec = {
     "/v1/insight/findings/verdict": {
       "post": {
         "operationId": "submitVerdict",
-        "summary": "Your answer for the finding: pass, fix (with the fix in words), hold or remove, with the reason, reason_code for hold...",
-        "description": "Your answer for the finding: pass, fix (with the fix in words), hold or remove, with the reason, reason_code for hold/remove, one claims[] entry per finding claim, finding_checks[], and the IDs you checked.",
+        "summary": "Auditor done tool: one verdict for the finding",
+        "description": "Auditor done tool: one verdict for the finding. Required finding_id, verdict (pass|fix|hold|remove), reason. Optional reason_code, fix, claims[] (index, result, severity, reason, checked_ids, rewrite), finding_checks[], checked_ids. Put only the enum token in verdict, result, severity and check: pass, not a JSON fragment. Call it exactly once after checking the cited records. Keep tool calls in reserve for this call. Do not end an audit on a text answer. Do not ask for the investigator transcript.",
         "tags": [
           "findings"
         ],
@@ -2965,8 +2969,8 @@ export const apiSpec = {
     "/v1/insight/messages/submit": {
       "post": {
         "operationId": "submitMessage",
-        "summary": "Your message for the user: hook, text, reply_brief, numbers_used, howto_ids, with the finding IDs it covers",
-        "description": "Your message for the user: hook, text, reply_brief, numbers_used, howto_ids, with the finding IDs it covers.",
+        "summary": "Writer done tool: the user-facing message",
+        "description": "Writer done tool: the user-facing message. Required text, hook, finding_ids, reply_brief. Optional question_ids, language, numbers_used ({value, source}), howto_ids. Code checks length limits and that every number is sourced. Call it once per finding. Do not invent numbers or how-to paths.",
         "tags": [
           "findings"
         ],
@@ -3113,8 +3117,8 @@ export const apiSpec = {
     "/v1/insight/steps/coverage": {
       "post": {
         "operationId": "insightCoverage",
-        "summary": "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches",
-        "description": "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches. Also returns findings: how many findings this run has stored so far.",
+        "summary": "Plan-only step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches",
+        "description": "Plan-only step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches. Also returns findings count. Agents do not call this. Use the missing and weak lists only as a coverage report.",
         "tags": [
           "steps"
         ],
@@ -3188,8 +3192,8 @@ export const apiSpec = {
     "/v1/insight/steps/dedupe": {
       "post": {
         "operationId": "insightDedupeTier0",
-        "summary": "Steps 7-8: link findings that share a key and run the exact T6 checks again on every open finding; a finding that fai...",
-        "description": "Steps 7-8: link findings that share a key and run the exact T6 checks again on every open finding; a finding that fails is held.",
+        "summary": "Plan-only steps 7-8: link findings that share a key (related)",
+        "description": "Plan-only steps 7-8: link findings that share a key (related). Investigator sessions store the model's finding; the per-finding investigation and the auditor judge it. Returns counts. Agents do not call this.",
         "tags": [
           "steps"
         ],
@@ -3263,8 +3267,8 @@ export const apiSpec = {
     "/v1/insight/steps/safety": {
       "post": {
         "operationId": "insightSafetyOrder",
-        "summary": "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not built yet)",
-        "description": "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not built yet).",
+        "summary": "Plan-only steps 10 and 12: order findings for review and write the review bundle",
+        "description": "Plan-only steps 10 and 12: order findings for review and write the review bundle. Safety rules are not built yet. Agents do not call this.",
         "tags": [
           "steps"
         ],
@@ -3338,8 +3342,8 @@ export const apiSpec = {
     "/v1/insight/steps/audit-settle": {
       "post": {
         "operationId": "insightAuditSettle",
-        "summary": "After one finding's audit: if it is still proposed with no verdict, hold it as audit_incomplete, then ask for review ...",
-        "description": "After one finding's audit: if it is still proposed with no verdict, hold it as audit_incomplete, then ask for review when every proposed finding has a verdict or a hold.",
+        "summary": "Plan-only, after one finding's audit: if that finding is still proposed with no verdict, hold it as audit_incomplete,...",
+        "description": "Plan-only, after one finding's audit: if that finding is still proposed with no verdict, hold it as audit_incomplete, then ask for review when every proposed finding has a verdict or a hold. Required finding_id. Agents do not call this. Do not skip it after an auditor step.",
         "tags": [
           "steps"
         ],
@@ -3419,8 +3423,8 @@ export const apiSpec = {
     "/v1/insight/steps/close": {
       "post": {
         "operationId": "insightClose",
-        "summary": "Step 15: every area and finding is accounted for (A8), costs are written and the run goes to review",
-        "description": "Step 15: every area and finding is accounted for (A8), costs are written and the run goes to review.",
+        "summary": "Plan-only step 15: every area and finding is accounted for, costs are written, and the run goes to review",
+        "description": "Plan-only step 15: every area and finding is accounted for, costs are written, and the run goes to review. Holds any proposed finding that still has no verdict. Returns findings_ready, held, removed, didnt_finish. Agents do not call this.",
         "tags": [
           "steps"
         ],
@@ -3494,8 +3498,8 @@ export const apiSpec = {
     "/v1/insight/steps/send": {
       "post": {
         "operationId": "insightSend",
-        "summary": "Step 14, after review: send the approved messages",
-        "description": "Step 14, after review: send the approved messages. Refuses while placeholder files are in use; the outbox is not built yet.",
+        "summary": "Plan-only step 14, after human review: send approved messages",
+        "description": "Plan-only step 14, after human review: send approved messages. Refuses while placeholder files are in use. The outbox is not built yet, so sent stays 0. Agents do not call this.",
         "tags": [
           "steps"
         ],

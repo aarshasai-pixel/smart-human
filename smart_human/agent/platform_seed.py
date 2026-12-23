@@ -2,7 +2,7 @@
 §9; NEXT_STEPS.md O4-O5).
 
     python -m smart_human.agent.platform_seed --dry-run                       print every body, write nothing
-    python -m smart_human.agent.platform_seed --api https://<af-api> --model gemini-2.5-flash
+    python -m smart_human.agent.platform_seed --api https://<af-api> --model gemini-3.1-flash-lite
 
 What it writes, in reference order (POST, or PUT when the row exists, so it can run again after an edit):
   templates  insight_safe (SAFE), insight_probe_done, insight_run_done, insight_send_done (RESPONSE)
@@ -108,12 +108,17 @@ def templates():
 
 
 def tools(spec):
+    from smart_human.agent.tools.descriptions import load
+    descriptions = load()
     out = []
     for path, item in spec["paths"].items():
         op = item["post"]
         x = op["x-agent-platform"]
+        text = descriptions.get(x["toolId"])
+        if not text:
+            raise SeedError(f"no tool description for {x['toolId']} in tool_descriptions_v1.json")
         out.append(dict(toolId=x["toolId"], source=dict(package=PACKAGE, apiVersion="v1", operationId=op["operationId"]),
-                        description=None, requiresApproval=False, approvalTemplateId=None, timeoutMs=x["timeoutMs"],
+                        description=text, requiresApproval=False, approvalTemplateId=None, timeoutMs=x["timeoutMs"],
                         cacheable=x["cacheable"], sideEffect=x["sideEffect"]))
     return out
 
@@ -126,8 +131,8 @@ def agents(assets, model):
     rows, skipped = [agent("profile_explainer", PROFILE_EXPLAINER, PROFILE_TOOLS, None)], []
     roles = assets.json("roles.toml")
     for aid, role, suffix, tool_ids, thinking in (
-            ("area_investigator", "investigator", INVESTIGATOR_SCOPE, INVESTIGATOR_TOOLS, "low"),
-            ("coverage_fill", "investigator", COVERAGE_SCOPE, INVESTIGATOR_TOOLS, "low"),
+            ("area_investigator", "investigator", INVESTIGATOR_SCOPE, INVESTIGATOR_TOOLS, "medium"),
+            ("coverage_fill", "investigator", COVERAGE_SCOPE, INVESTIGATOR_TOOLS, "medium"),
             ("finding_auditor", "auditor", AUDITOR_SCOPE, list(roles["auditor"]["tools"]), "medium"),
             ("insight_writer", "writer", WRITER_SCOPE, list(roles["writer"]["tools"]), "low")):
         if assets.prompt_is_placeholder(role):
@@ -262,7 +267,7 @@ class Api:
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Register the insight agent's tools, agents, templates, intents and client in agent-platform.")
     ap.add_argument("--api", help="agent-platform API base URL (staging)")
-    ap.add_argument("--model", default="gemini-2.5-flash", help="modelId every agent uses; must exist in the platform")
+    ap.add_argument("--model", default="gemini-3.1-flash-lite", help="modelId every agent uses; must exist in the platform")
     ap.add_argument("--response-topic", default=None, help="Kafka topic for the client's responses (none: HTTP only)")
     ap.add_argument("--token", default=os.environ.get("AF_TOKEN"), help="bearer token, if the config API needs one (or AF_TOKEN)")
     ap.add_argument("--dry-run", action="store_true", help="print the bodies, write nothing")

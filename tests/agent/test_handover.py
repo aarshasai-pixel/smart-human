@@ -164,6 +164,8 @@ def _read_some(ctx, area):
 
 def test_weak_check_and_finish(ctx):
     bad = call(ctx, "t1_search", text_any=["unrelated-word-xyz"], limit=5)
+    junk = call(ctx, "record_coverage", area="govt_tax", status='nothing_found}\u200b', query_ids=[bad["query_id"]])
+    assert junk.get("error") != "bad_input" or "status must be one of" not in (junk.get("reason") or "")
     r = call(ctx, "record_coverage", area="govt_tax", status="nothing_found", query_ids=[bad["query_id"]])
     assert r["error"] == "weak_check"
     good = call(ctx, "t1_facets", area="govt_tax", by="msg_type")
@@ -379,3 +381,14 @@ def test_review_sheet_flags_the_known_pricing_errors(tmp_path):
     text, counts = sheet(str(run))
     assert counts == {"money_x12": 1, "spend_as_saving": 1, "stale_today": 1, "no_calc": 1}
     assert "find:a/2 |" in text
+
+
+def test_close_counts_a_finding_as_area_coverage(tmp_path, test01):
+    from smart_human.agent.tools.insight import close
+    from tests.agent.conftest import build_ctx
+    from tests.agent.test_h14_runtime import _propose
+    ctx = build_ctx(tmp_path, test01, steps=(0, 1, 2, 3, 4))
+    _propose(ctx)
+    close(ctx, {})
+    uncovered = [d["item"] for d in ctx.run.didnt_finish if str(d.get("item") or "").startswith("area:")]
+    assert "area:govt_tax" not in uncovered
