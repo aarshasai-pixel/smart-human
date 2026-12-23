@@ -72,6 +72,10 @@ def warnings_for(ctx, f, key, warn):
 
 
 def propose(ctx, args):
+    if ctx.state.get("_session_phase") == "discovery":
+        return dict(status="rejected",
+                    problems=["record a candidate with record_candidate; the deep session proposes the finding"],
+                    checks_failed=[], findings=len(ctx.rows("findings.jsonl")))
     f = normalise({k: v for k, v in args.items() if k not in ("finding_id", "insight_key", "verification", "status")},
                   step=ctx.trace.step)
     lim = ctx.limits("investigator").get("max_proposals", 80)
@@ -117,6 +121,8 @@ def propose(ctx, args):
     row["tier0"] = dict(status="passed", warnings=w,
                         checks=["fields", "ids", "numbers", "money", "knowledge", "person", "time", "howto", "subject"])
     ctx.append("findings.jsonl", row)
+    from smart_human.agent.tools.runtime import mark_candidate_proposed
+    mark_candidate_proposed(ctx, fid)
     return dict(status="proposed", finding_id=fid, insight_key=key, warnings=w)
 
 

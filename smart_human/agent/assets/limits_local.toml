@@ -9,6 +9,7 @@ status = "proposed by Claude 21 Dec 2026; tune from the first runs"
 [investigator]
 # The handover sets max_tool_calls, max_usd, max_output_tokens and effort. These are the guards it leaves out.
 max_proposals = 80            # T6 calls per run before limit_reached. Ours: about 2.5 per area across 34 areas.
+max_deep_candidates = 24      # candidates that get their own deep session; extras are not_deepened
 max_tokens = 8_000_000        # input + output over the session. A page-only profile with high thinking can pass 3M before 50 calls; cost still stops at max_usd.
 max_seconds = 1500            # under Cloud Tasks' 30-minute limit (D2 option A), leaving about 5 minutes for the code steps after it
 

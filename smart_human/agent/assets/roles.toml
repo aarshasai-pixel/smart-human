@@ -11,7 +11,7 @@ tools = ["t1_facets", "t1_search", "t1_get", "t1_count", "t1_timeline",
          "t3_calc", "t3_calc_list", "t3_get",
          "t4_lookup", "t4_get_ref",
          "t5_find", "t5_get", "t5_propose",
-         "t6_propose_finding", "record_coverage", "get_finding",
+         "t6_propose_finding", "record_coverage", "record_candidate", "drop_candidate", "get_finding",
          "insight_investigator_brief", "insight_finish", "insight_area_brief"]
 done_tool = "insight_finish"
 

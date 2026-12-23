@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from smart_human.agent.core.errors import ToolError, tool_error
 
-ID_KEYS = ("id", "ids", "calc_id", "count_id", "ref_id", "finding_id", "query_id", "sid", "fact_id")
+ID_KEYS = ("id", "ids", "calc_id", "count_id", "ref_id", "finding_id", "candidate_id", "query_id", "sid", "fact_id")
 SCHEMA_KEEP = ("type", "description", "properties", "required", "items", "enum", "format", "nullable", "oneOf")
 
 

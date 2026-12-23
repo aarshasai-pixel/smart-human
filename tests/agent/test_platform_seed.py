@@ -19,7 +19,7 @@ def test_seed_rows_pass_the_platform_write_checks():
     rows, skipped = plan("gemini-2.5-flash", None)
     by = rows_by(rows)
     tools, agents, intents, templates = by["tools"], by.get("agents", {}), by["intents"], by["templates"]
-    assert len(tools) == len(ROUTES) == 37
+    assert len(tools) == len(ROUTES) == 38
     for t in tools.values():
         assert not (t["sideEffect"] and t["cacheable"]), t["toolId"]                 # validateTool
         assert t["source"]["package"] == "@arthvit/smart-human-client" and t["source"]["apiVersion"] == "v1"
@@ -73,7 +73,7 @@ def test_proposed_auditor_and_writer_prompts_are_seeded():
 
 def test_published_spec_has_every_operation():
     spec = load_published_spec()
-    assert spec["info"]["version"] == "0.4.0"
+    assert spec["info"]["version"] == "0.5.0"
 
 
 def test_with_real_prompts_every_intent_is_written(tmp_path):
@@ -93,3 +93,10 @@ def test_with_real_prompts_every_intent_is_written(tmp_path):
     assert by["agents"]["area_investigator"]["instructions"].startswith("You are the investigator")
     review = by["intents"]["insight_review"]
     assert review["planSteps"][-1]["target"] == "insight_close"
+    audit = by["intents"]["insight_audit_finding"]
+    s2 = next(s for s in audit["planSteps"] if s["id"] == "s2")
+    s3 = next(s for s in audit["planSteps"] if s["id"] == "s3")
+    assert s2["optional"] is True
+    assert s2["policy"] == dict(maxToolCalls=40, maxTurns=40, tokenBudget=400000, stepTimeoutMs=180000)
+    assert s3["target"] == "insight_audit_settle" and s3["dependsOn"] == ["s1", "s2"]
+    assert audit["timeoutSeconds"] == 600

@@ -38,7 +38,8 @@ def test_prompt_renders_our_tool_names():
     skip = {"has_signal", "partial", "unmapped", "total_matched", "msg_type", "sender_type", "area", "entity",
             "counterparty", "query_ids", "no_d4_reason", "no_opportunity_reason", "howto", "fact", "calc", "ref",
             "count", "chk", "txn", "nothing_found", "not_enough_data", "expert_questions", "money_at_stake",
-            "page_only", "finding_ids", "must_read", "sources", "next_offset", "use_existing", "as_of"}
+            "page_only", "finding_ids", "must_read", "sources", "next_offset", "use_existing", "as_of",
+            "not_supported", "ask_user", "evidence_ids"}
     for n in names:
         if n in skip or n.startswith("phase"):
             continue

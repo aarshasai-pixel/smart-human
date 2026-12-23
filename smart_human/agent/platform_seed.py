@@ -51,7 +51,8 @@ COVERAGE_SCOPE = (
     "those, and end each with record_coverage.")
 AUDITOR_SCOPE = (
     "\n\nOn this platform: your step params name one finding_id. Read it with get_finding, audit that finding on its own "
-    "with the cited records, and call submit_verdict exactly once. Never ask for the investigator transcript.")
+    "with the cited records, and call submit_verdict exactly once. Keep 2 tool calls in reserve for submit_verdict. "
+    "If a check is unfinished, hold with evidence_conflict. Never end on a text answer. Never ask for the investigator transcript.")
 WRITER_SCOPE = (
     "\n\nOn this platform: your step params name one finding_id. Read it with get_finding and call submit_message once "
     "for that finding.")
@@ -136,8 +137,11 @@ def agents(assets, model):
     return rows, skipped
 
 
-def step(sid, kind, target, depends=(), optional=True, **params):
-    return dict(id=sid, type=kind, target=target, dependsOn=list(depends), optional=optional, params=params)
+def step(sid, kind, target, depends=(), optional=True, policy=None, **params):
+    row = dict(id=sid, type=kind, target=target, dependsOn=list(depends), optional=optional, params=params)
+    if policy:
+        row["policy"] = policy
+    return row
 
 
 def ctx_param():
@@ -171,8 +175,11 @@ def intents(groups, have_agents=None):
                      **{"body._step": "area_investigator"})], None, 600),
         intent("insight_audit_finding", "Audit one finding of a prepared insight context",
                [step("s1", "TOOL", "get_finding", optional=False, **ctx_param(), **{"body.finding_id": "{inputs.finding_id}"}),
-                step("s2", "AGENT", "finding_auditor", ["s1"], optional=False, finding_id="{inputs.finding_id}",
-                     **{"body._step": "finding_auditor"})], None, 300),
+                step("s2", "AGENT", "finding_auditor", ["s1"], optional=True, finding_id="{inputs.finding_id}",
+                     policy=dict(maxToolCalls=40, maxTurns=40, tokenBudget=400000, stepTimeoutMs=180000),
+                     **{"body._step": "finding_auditor"}),
+                step("s3", "TOOL", "insight_audit_settle", ["s1", "s2"], optional=False, **ctx_param(),
+                     **{"body.finding_id": "{inputs.finding_id}"})], None, 600),
         intent("insight_write_message", "Write the message for one passed finding of a prepared insight context",
                [step("s1", "TOOL", "get_finding", optional=False, **ctx_param(), **{"body.finding_id": "{inputs.finding_id}"}),
                 step("s2", "AGENT", "insight_writer", ["s1"], optional=False, finding_id="{inputs.finding_id}",

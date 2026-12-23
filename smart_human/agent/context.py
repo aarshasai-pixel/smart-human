@@ -30,7 +30,7 @@ from smart_human.agent.core.mask import Masker
 from smart_human.agent.core.trace import Trace
 from smart_human.agent.model import ids
 
-KEYED = {"findings.jsonl": "finding_id", "coverage.jsonl": "area"}
+KEYED = {"findings.jsonl": "finding_id", "coverage.jsonl": "area", "candidates.jsonl": "candidate_id"}
 T1_FILE = "t1_index.sqlite"
 
 

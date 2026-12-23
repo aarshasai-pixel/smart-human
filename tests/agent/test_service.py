@@ -122,7 +122,7 @@ def test_idempotency_key_returns_the_first_answer(svc):
 # ------------------------------------------------------------------------------------------------ every tool answers
 def test_every_route_answers(svc):
     reg = build_registry()
-    assert {r.tool for r in ROUTES} <= set(reg.specs) and len(ROUTES) == 37
+    assert {r.tool for r in ROUTES} <= set(reg.specs) and len(ROUTES) == 38
     ids = [i["id"] for i in post(svc, "t1_search", dict(limit=3))["items"]]
     outline = post(svc, "insight_load_profile")
     section = next((s["section"] for s in outline.get("sections") or [] if s["status"] not in ("not_built", "no_data")), "")
@@ -141,6 +141,7 @@ def test_every_route_answers(svc):
         "get_finding": dict(finding_id=f["finding_id"]),
         "submit_verdict": dict(finding_id=f["finding_id"], verdict="pass", reason="numbers and IDs checked"),
         "submit_message": dict(text="hello", finding_ids=[f["finding_id"]]),
+        "insight_audit_settle": dict(finding_id=f["finding_id"]),
     }
     assert calc.get("calculators") or calc.get("error") is None
     for r in ROUTES:
@@ -236,7 +237,7 @@ def test_openapi_spec_meets_the_platform_rules():
     doc = build("0.1.0")
     assert check(doc) == []
     ops = {op["operationId"]: (path, op) for path, item in doc["paths"].items() for op in item.values()}
-    assert len(ops) == 37 and doc["info"]["version"] == "0.1.0" and "x-legacy-service" not in doc
+    assert len(ops) == 38 and doc["info"]["version"] == "0.1.0" and "x-legacy-service" not in doc
     path, op = ops["t1Search"]
     assert path == "/v1/insight/raw/search" and "context_id" in op["requestBody"]["content"]["application/json"]["schema"]["properties"]
     assert op["x-agent-platform"] == dict(toolId="t1_search", sideEffect=False, cacheable=True, timeoutMs=10000, planOnly=False)

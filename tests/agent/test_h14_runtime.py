@@ -142,7 +142,9 @@ def test_mock_auditor_and_writer_one_session_per_finding(tmp_path, test01):
     script["auditor"] = _auditor_script
     script["writer"] = _writer_script
     llm = MockProvider(script)
-    ctx = run_user("TEST01", f"facts_v1:{test01}", config(tmp_path), llm=llm)
+    cfg = config(tmp_path)
+    cfg.extra["investigator_mode"] = "single"     # the scripted investigator is one conversation
+    ctx = run_user("TEST01", f"facts_v1:{test01}", cfg, llm=llm)
     found = ctx.rows("findings.jsonl")
     assert found
     auditor_starts = [c for c in llm.calls if c["role"] == "auditor" and len(c["messages"]) == 1]

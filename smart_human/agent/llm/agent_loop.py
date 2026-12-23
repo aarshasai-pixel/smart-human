@@ -93,9 +93,11 @@ def status_line(ctx, role, calls_used, calls_left, usd_left):
     am = ctx.get("area_map.json") or {}
     cov = {r["area"] for r in ctx.rows("coverage.jsonl")}
     finds = {f.get("area") for f in ctx.rows("findings.jsonl")}
+    cands = {c.get("area") for c in ctx.rows("candidates.jsonl") if c.get("status") in ("open", "deepening", "proposed")}
     scope = ctx.state.get("_session_areas")   # a session works a set of areas; None means the whole map
     open_areas = [e["area"] for e in am.get("areas") or []
                   if (e.get("status") == "has_signal" or e.get("has_signal")) and e["area"] not in cov and e["area"] not in finds
+                  and e["area"] not in cands
                   and (scope is None or e["area"] in scope)]
     last_close = ctx.state.get("_last_close_calls", 0)
     since = max(0, calls_used - last_close)
@@ -103,7 +105,7 @@ def status_line(ctx, role, calls_used, calls_left, usd_left):
     line = dict(calls_used=calls_used, calls_left=calls_left, usd_left=round(usd_left, 2),
                 open_areas=open_areas, calls_since_last_close=since)
     if since >= int(nudges.get("calls_without_closing") or 15):
-        line["nudge"] = "propose or mark an area"
+        line["nudge"] = "record a candidate or mark an area" if ctx.state.get("_session_phase") == "discovery" else "propose or mark an area"
     if calls_left <= int(nudges.get("wrap_up_calls_left") or 30):
         line["nudge"] = "start wrapping up"
     return line
@@ -179,10 +181,19 @@ def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="in
                     ctx.state["_continue_rounds"] = n
                     if r.text:
                         msgs.append(dict(role="model", text=r.text, calls=[], raw=r.raw))
-                    msgs.append(dict(role="user", text=(
-                        "You stopped without a successful insight_finish. Continue the investigation: search every "
-                        "open area, propose supported findings, and call insight_finish again. Do not mark an area "
-                        "with items as not_enough_data.")))
+                    phase = ctx.state.get("_session_phase")
+                    if phase == "discovery":
+                        nxt = ("You stopped without a successful insight_finish. Continue discovery: search every "
+                               "open area, record_candidate for each issue worth a deep look, and call insight_finish again. "
+                               "Do not call t6_propose_finding in this session. Do not mark an area with items as not_enough_data.")
+                    elif phase == "deep":
+                        nxt = ("You stopped without a successful insight_finish. Continue this candidate: read the evidence, "
+                               "then t6_propose_finding or drop_candidate, and call insight_finish again.")
+                    else:
+                        nxt = ("You stopped without a successful insight_finish. Continue the investigation: search every "
+                               "open area, propose supported findings, and call insight_finish again. Do not mark an area "
+                               "with items as not_enough_data.")
+                    msgs.append(dict(role="user", text=nxt))
                     if role == "investigator":
                         ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost,
                                                                     tokens=res.tokens, stopped=None))
@@ -205,7 +216,7 @@ def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="in
                     out["status"] = st
             res.calls.append(dict(name=c["name"], args=c.get("args"), error=out.get("error") if isinstance(out, dict) else None))
             results.append(dict(id=c.get("id"), name=c["name"], result=out))
-            if c["name"] in ("record_coverage", "t6_propose_finding", "insight_finish"):
+            if c["name"] in ("record_coverage", "t6_propose_finding", "insight_finish", "record_candidate", "drop_candidate"):
                 ctx.state["_last_close_calls"] = res.tool_calls
             finish_st = (out.get("finish_status") or out.get("status")) if isinstance(out, dict) else None
             if c["name"] == done_tool and isinstance(out, dict) and finish_st == "rejected" and not extended:
