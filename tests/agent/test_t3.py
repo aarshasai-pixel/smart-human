@@ -46,6 +46,16 @@ def test_loan_flow_and_proven_cycle(ctx, expected):
     assert c["result"]["proven"] is True and c["result"]["next_date"] == expected["idfc_next"]
 
 
+def test_quoted_keys_and_wrong_filter_are_handled(ctx):
+    quoted = call(ctx, "t3_calc", name="loan_flow",
+                  inputs={'"from"': "2026-09", '"to"': "2026-09"})
+    assert quoted.get("calc_id", "").startswith("calc:")
+    bad = call(ctx, "t3_calc", name="loan_flow", inputs={'"filter"': {'"is_lender"': True}})
+    assert bad["error"] == "bad_input"
+    assert "does not take a filter" in bad["reason"]
+    assert "from" in bad["reason"]
+
+
 def test_ported_loan_maths_match_calc_py():
     """Same numbers as instinct-ai calc.py on a made-up loan (no ctx: formulas only)."""
     from smart_human.agent.tools.t3_calc.library import _monthly_rate, _step

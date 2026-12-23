@@ -2,8 +2,8 @@
 
 Pure code. Accepts or rejects; never edits (P7). Runs only exact checks the investigator can fix at once (§6, K3).
 Accepted: {status: proposed, finding_id, insight_key, warnings}. Rejected: {status: rejected, problems, checks_failed}.
-The key is <area>:<normalised subject> (K2), computed by code (P10). Several findings with one key are all accepted;
-dedupe merges them later (rule 5).
+The key is <area>:<normalised subject> (K2), computed by code (P10). A repeat of a stored finding (same key and title, or
+same key and kind on a named subject) is refused (check 11) unless it lists the old finding in related.
 """
 from datetime import date, timedelta
 
@@ -59,6 +59,10 @@ def warnings_for(ctx, f, key, warn):
         w.append("no deadline and no money at stake")
     if not f.get("kind"):
         w.append("kind is empty")
+    for i, c in enumerate(f.get("claims") or [], 1):
+        sup = c.get("support") or []
+        if sup and all(prefix(s) == "page" for s in sup):
+            w.append(f"claim {i} rests on the profile page only: the auditor confirms it against the raw data")
     cut = ctx.run.data_cutoff or date.today().isoformat()
     since = (date.fromisoformat(cut[:10]) - timedelta(days=30)).isoformat()
     for m in ctx.memory.read("messages_sent"):
@@ -74,7 +78,8 @@ def propose(ctx, args):
     n = ctx.state.get("_t6_calls", 0) + 1
     ctx.state["_t6_calls"] = n
     if n > lim:
-        return dict(status="rejected", problems=["limit_reached"], checks_failed=[])
+        return dict(status="rejected", problems=["limit_reached"], checks_failed=[],
+                    findings=len(ctx.rows("findings.jsonl")))
     cache_d = {}
 
     def cache(i):
@@ -92,13 +97,16 @@ def propose(ctx, args):
         problems += C.c7_time(ctx, f)
         problems += C.c8_howto(ctx, f, cache)
         problems += C.c_subject(ctx, f)
+        problems += C.c_card(ctx, f)
+        problems += C.c_duplicate(ctx, f, f"{f.get('area')}:{C.norm_subject(f.get('subject') or 'general')}")
         if not problems:  # the support check costs an LLM call: only when everything exact has passed
             problems += C.c5_knowledge(ctx, f, cache)
     else:
         warn = []
     if problems:
         return dict(status="rejected", problems=[f"[check {p['check']}] {p['problem']}" for p in problems],
-                    checks_failed=sorted({p["check"] for p in problems}))
+                    checks_failed=sorted({p["check"] for p in problems}),
+                    findings=len(ctx.rows("findings.jsonl")))
     key = f"{f['area']}:{C.norm_subject(f.get('subject') or 'general')}"
     fid = ctx.counter.next("find")  # tagged per process in the HTTP service; a retried call is answered by its idempotency key
     w = warnings_for(ctx, f, key, warn)
@@ -112,18 +120,18 @@ def propose(ctx, args):
     return dict(status="proposed", finding_id=fid, insight_key=key, warnings=w)
 
 
-CLAIM = O(dict(text=S("the claim in one sentence"), type=S("data | knowledge | derived"),
-               support=L(S(), "IDs: raw (sms:, email:, doc:, bureau:, app:), fact:, txn:, chk: for data; ref:...#sN for knowledge; calc: or count: for derived"),
+CLAIM = O(dict(text=S("the facts, or why they matter; one or two sentences"), type=S("data | knowledge | derived"),
+               support=L(S(), "IDs: raw (sms:, email:, doc:, bureau:, app:), fact:, page:<key>#L<n> (a profile page line), txn:, chk: for data; ref:...#sN for knowledge; calc: or count: for derived"),
                numbers=L(O(dict(value=N(), source=S())), "optional: point a number at a specific source"),
                as_of=S("YYYY-MM-DD the claim is true as of"), strength=S("is | likely (likely must say so in words)")),
           req=("text", "type", "support", "as_of"))
 FINDING = dict(
     area=S("from the area map"), subject=S("copied from a tool result: a counterparty, entity, bureau: account ID or vehicle number; 'general' if none"),
-    kind=S("free label for the type of finding"), person=S("holder | family | unknown (unknown needs a question)"),
-    depth=S("D1 fact surfaced | D2 facts connected | D3 sized, with a fix | D4 across areas and time"), title=S("one line"),
+    kind=S("act | fix | save | check | question; or an opportunity label: avoid | recover | switch | use_existing | claim | entitlement | protect"), person=S("holder | family | unknown (unknown needs a question)"),
+    depth=S("D1 fact surfaced | D2 facts connected | D3 sized, with a fix | D4 across areas and time"), title=S("the move, one line, as an instruction"),
     claims=L(CLAIM), money_at_stake=O(dict(amount=N(), value=N("alias of amount"), unit=S(), period=S(), source=S("calc: ID"))),
     deadline=O(dict(date=S(), what=S(), source=S())),
-    action=dict(description="a string citing howto: IDs, or {text, cites}",
+    action=dict(description="numbered what-to-do steps, one per line starting 1.; cite howto: IDs, or {text, cites}",
                 oneOf=[dict(type="string"), O(dict(text=S(), cites=L(S(), "howto: and other IDs")))]),
     questions=L(O(dict(text=S(), why=S(), answers_expected=L(S())))),
     produced_by=dict(description="phase1..phase4, or {phase, checker, procedure}",
@@ -134,5 +142,6 @@ FINDING = dict(
 def register(reg):
     reg.tool("t6_propose_finding", "The only way to return a finding. Code checks it at once: fields, every cited ID exists, every number in "
              "a claim is in that claim's cited sources, money at stake from a calc:, knowledge from a found reference whose quote supports it, "
-             "a question when the person is unknown, as_of dates, approved how-tos, and the subject. Rejections say what to fix; fix and resubmit.",
+             "a question when the person is unknown, as_of dates, approved how-tos, the subject, a kind and numbered action steps (only a "
+             "question may have none), and no repeat of a stored finding. Rejections say what to fix; fix and resubmit.",
              schema(FINDING, ["area", "subject", "person", "depth", "title", "claims", "produced_by"]), roles=("investigator",))(propose)

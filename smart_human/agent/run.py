@@ -25,6 +25,8 @@ def config(args):
         cfg.extra["cutoff"] = args.cutoff
     if args.allow_real_users:
         cfg.allow_real_users = True
+    if args.investigator_mode:
+        cfg.extra["investigator_mode"] = args.investigator_mode
     return cfg
 
 
@@ -48,6 +50,8 @@ def main(argv=None):
     p.add_argument("--runs"), p.add_argument("--shared"), p.add_argument("--memory")
     p.add_argument("--from", dest="from_step", help="start at this step (with --resume)")
     p.add_argument("--resume", help="run id to resume")
+    p.add_argument("--investigator-mode", choices=("sessions", "single"),
+                   help="sessions: one conversation per area group (default); single: the old one-conversation run")
     p.add_argument("--allow-real-users", action="store_true", help="let a real LLM see a real user's (masked) data")
     a = p.parse_args(argv)
     cfg = config(a)

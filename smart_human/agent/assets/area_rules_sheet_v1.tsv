@@ -1,0 +1,285 @@
+no	step	look_at	condition	area	note	status
+1	1. Special messages	Any message	suspected_scam = true	scams_fraud	Do not count the amounts as income or balance	To review
+2	1. Special messages	NeSL message	Sender is nesl.co.in, and the message is about a default	credit_overdue, recovery_legal	NeSL records loan defaults that lenders report	Approved
+3	1. Special messages	NeSL message	Says a debt information has been submitted, and does not mention a default	report_error	So the user can check the loan details are right. Based on one example, so check again when we see more	To review
+4	1. Special messages	NeSL message	Any other mail from nesl.co.in, such as a guide or quiz	No area on purpose		Approved
+5	2. Document type	payslip		income, employer_contributions		To review
+6	2. Document type	mf_statement		savings		Approved
+7	2. Document type	broker_contract_note, broker_ledger		trading_platforms		Approved
+8	2. Document type	credit_report	amt_overdue is above 1	report_error, credit_overdue		To review
+9	2. Document type	credit_report	Label is credit_enquiry	loan_applications		To review
+10	2. Document type	credit_report	Label is credit_report_summary	credit_score		To review
+11	2. Document type	credit_report	Anything else	report_error		To review
+12	2. Document type	tax_order_or_appeal		complaints_disputes	New document type. Shyam, task 2	Approved
+13	2. Document type	meeting_notice_or_annual_report		No area on purpose	New document type. Shyam, task 2	To review
+14	2. Document type	id_document, not_money		No area on purpose		To review
+15	2. Document type	interest_certificate	account_type = loan	costly_loan		To review
+16	2. Document type	interest_certificate	account_type = bank_account or investment	savings		To review
+17	3. Label with an extra check	debit, credit	status = failed	refunds_failed_payments		To review
+18	3. Label with an extra check	debit, credit, investment_trade	Payee type is digital gold	savings		Approved
+19	3. Label with an extra check	debit, credit	sender_type = investment	trading_platforms		Approved
+20	3. Label with an extra check	debit, credit	sender_type = telecom	telecom		To review
+21	3. Label with an extra check	debit	status = scheduled, promised or due, and account_type = credit_card	credit_cards, due_soon, and the payee's area	Not paid yet, so do not count it as money spent	To review
+22	3. Label with an extra check	debit	status = scheduled, promised or due	due_soon, and the payee's area	Not paid yet, so do not count it as money spent	To review
+23	3. Label with an extra check	debit	account_type = credit_card	credit_cards, and the payee's area	Add credit_cards even if the payee is unknown	To review
+24	3. Label with an extra check	bill_due	document_type = invoice, sender_type = payments, and no due_date	No area on purpose	A receipt from a payment app	To review
+25	3. Label with an extra check	bill_due	sender_type = investment	trading_platforms		Approved
+26	3. Label with an extra check	bill_due	amt_overdue is above 1, and account_type = loan	credit_overdue	Already overdue, so not a bill coming up	To review
+27	3. Label with an extra check	bill_due	amt_overdue is above 1, and account_type = credit_card	credit_cards, credit_overdue	Already overdue, so not a bill coming up	To review
+28	3. Label with an extra check	bill_due	Has policy_number or amt_premium	insurance, due_soon		To review
+29	3. Label with an extra check	bill_due	Has loan_account_number or amt_emi, or account_type = loan	due_soon		To review
+30	3. Label with an extra check	bill_due	Has card_number or amt_minimum_due	credit_cards, due_soon		To review
+31	3. Label with an extra check	bill_due	sender_type = telecom	telecom, due_soon		To review
+32	3. Label with an extra check	bill_due	Has consumer_number	utilities, due_soon		To review
+33	3. Label with an extra check	offer	Has card_number and a loan amount (amt_loan, amt_max_loan_amount, amt_offer_limit or amt_requested_amount)	credit_cards		To review
+34	3. Label with an extra check	offer	Has a loan amount (same 4 fields)	costly_loan		To review
+35	3. Label with an extra check	investment_trade	Company is a crypto exchange, such as CoinDCX	trading_platforms		To review
+36	3. Label with an extra check	investment_trade, balance	Has folio_number, scheme_name, amt_nav, units_quantity or units_balance	savings	Mutual funds and holdings	Approved
+37	3. Label with an extra check	balance	Has amt_portfolio_value or amt_invested_value	savings		Approved
+38	3. Label with an extra check	balance	sender_type = investment	trading_platforms		Approved
+39	3. Label with an extra check	balance	sender_type = lender or loan app company, and has amt_outstanding	due_soon		To review
+40	3. Label with an extra check	statement_available	Has amt_ledger_balance	trading_platforms		Approved
+41	3. Label with an extra check	other	Has order_id, and sender_type = merchant	everyday_spending		To review
+42	3. Label with an extra check	other	Has reward_points_balance or amt_reward_value	rewards		To review
+43	3. Label with an extra check	charge_levied, charge_notice, low_balance, demand_on_existing_loan, overdue_collection	sender_type = investment	trading_platforms		Approved
+44	3. Label with an extra check	overdue_collection	sender_type = telecom	telecom		To review
+45	3. Label with an extra check	payment_overdue	account_type = credit_card	credit_cards, credit_overdue		To review
+46	3. Label with an extra check	compliance_notice	sender_type = government	govt_tax		To review
+47	3. Label with an extra check	compliance_notice	sender_type = bank	bank_limits		To review
+48	3. Label with an extra check	account_opened	account_type = loan	loan_applications		To review
+49	3. Label with an extra check	account_closed	account_type = loan	loan_changes		To review
+50	3. Label with an extra check	terms_stated, application_status, account_opened, consent	sender_type = insurance	insurance		To review
+51	3. Label with an extra check	service_notice	sender_type = credit bureau	loan_applications	A lender checked the credit report	To review
+52	3. Label with an extra check	card_or_limit_change	account_type = bank_account	bank_limits		To review
+53	3. Label with an extra check	legal_notice	Has vehicle_number, or the text says challan	vehicle_legal		Approved
+54	3. Label with an extra check	legal_notice	sender_type = government	govt_tax		Approved
+55	3. Label with an extra check	service_disconnection	sender_type = telecom	telecom		To review
+56	3. Label with an extra check	service_disconnection	sender_type = utility	utilities		To review
+57	3. Label with an extra check	No label	fact_type = credit_update, and the text says checked, accessed, enquiry or generated	loan_applications		To review
+58	3. Label with an extra check	No label	fact_type = credit_update	credit_score		To review
+59	3. Label with an extra check	No label	Has complaint_number or service_request_id	complaints_disputes		To review
+60	3. Label with an extra check	No label	fact_type = bill	due_soon		To review
+61	3. Label with an extra check	No label	fact_type = mandate_update	mandates_subscriptions		To review
+62	3. Label with an extra check	No label	fact_type = application_update	loan_applications		To review
+63	3. Label with an extra check	No label	fact_type = case_update	complaints_disputes		To review
+64	3. Label with an extra check	No label	fact_type = hold_placed or hold_release	account_freeze		To review
+65	4. Payments, by payee type	transfers from people (unknown purpose)	debit, credit, or a payment with no label	people_flows		To review
+66	4. Payments, by payee type	transfers to people (unknown purpose)	debit, credit, or a payment with no label	people_flows		To review
+67	4. Payments, by payee type	transfers, payee name cut short (unknown purpose)	debit, credit, or a payment with no label	people_flows		To review
+68	4. Payments, by payee type	business receipts	debit, credit, or a payment with no label	business_income		To review
+69	4. Payments, by payee type	business receipts, vendor payments	debit, credit, or a payment with no label	business_income		To review
+70	4. Payments, by payee type	loan EMI (loan not identified)	debit, credit, or a payment with no label	due_soon		To review
+71	4. Payments, by payee type	personal loan EMI	debit, credit, or a payment with no label	due_soon		To review
+72	4. Payments, by payee type	vehicle loan EMI	debit, credit, or a payment with no label	due_soon		To review
+73	4. Payments, by payee type	short-term / app loan repayment	debit, credit, or a payment with no label	due_soon, costly_loan	App loans are often costly	To review
+74	4. Payments, by payee type	loan disbursal received	debit, credit, or a payment with no label	loan_applications, costly_loan		To review
+75	4. Payments, by payee type	loan fees and charges	debit, credit, or a payment with no label	bank_fees		To review
+76	4. Payments, by payee type	tax on charges	debit, credit, or a payment with no label	bank_fees		To review
+77	4. Payments, by payee type	bank charges (minimum balance, SMS, card)	debit, credit, or a payment with no label	bank_fees		To review
+78	4. Payments, by payee type	credit card bill payment	debit, credit, or a payment with no label	credit_cards		To review
+79	4. Payments, by payee type	returned / failed payment	debit, credit, or a payment with no label	refunds_failed_payments		To review
+80	4. Payments, by payee type	refunds and reversals	debit, credit, or a payment with no label	refunds_failed_payments		To review
+81	4. Payments, by payee type	stocks and broker	debit, credit, or a payment with no label	trading_platforms		Approved
+82	4. Payments, by payee type	general shopping (online)	debit, credit, or a payment with no label	everyday_spending		To review
+83	4. Payments, by payee type	groceries (kirana)	debit, credit, or a payment with no label	everyday_spending		To review
+84	4. Payments, by payee type	food delivery	debit, credit, or a payment with no label	everyday_spending		To review
+85	4. Payments, by payee type	dining out	debit, credit, or a payment with no label	everyday_spending		To review
+86	4. Payments, by payee type	cafés and snacks	debit, credit, or a payment with no label	everyday_spending		To review
+87	4. Payments, by payee type	mobile recharge or postpaid	debit, credit, or a payment with no label	telecom		To review
+88	4. Payments, by payee type	apps and software subscriptions	debit, credit, or a payment with no label	mandates_subscriptions		To review
+89	4. Payments, by payee type	flights	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+90	4. Payments, by payee type	travel packages	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+91	4. Payments, by payee type	fuel	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+92	4. Payments, by payee type	vehicle service and repairs	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+93	4. Payments, by payee type	pharmacy	debit, credit, or a payment with no label	health		To review
+94	4. Payments, by payee type	diagnostics and labs	debit, credit, or a payment with no label	health		To review
+95	4. Payments, by payee type	insurance premium (kind not stated)	debit, credit, or a payment with no label	insurance		To review
+96	4. Payments, by payee type	GST paid (business)	debit, credit, or a payment with no label	govt_tax		To review
+97	4. Payments, by payee type	cash deposit	debit, credit, or a payment with no label	income	Source of the cash is not known	To review
+98	4. Payments, by payee type	own accounts	debit, credit, or a payment with no label	No area on purpose	Moving own money is not spending or income	To review
+99	4. Payments, by payee type	own account elsewhere (unconfirmed)	debit, credit, or a payment with no label	No area on purpose	Moving own money is not spending or income	To review
+100	4. Payments, by payee type	transfer to own business	debit, credit, or a payment with no label	No area on purpose		To review
+101	4. Payments, by payee type	wallet top-up	debit, credit, or a payment with no label	No area on purpose		To review
+102	4. Payments, by payee type	account verification (penny drop)	debit, credit, or a payment with no label	No area on purpose		To review
+103	4. Payments, by payee type	unknown	debit, credit, or a payment with no label	Unknown payee		Approved
+104	4. Payments, by payee type	merchant payment (unknown what)	debit, credit, or a payment with no label	everyday_spending	A guess: it is a shop, but what was bought is not known	Approved
+105	4. Payments, by payee type	cheque payment (payee not stated)	debit, credit, or a payment with no label	Unknown payee		Approved
+106	4. Payments, by payee type	bill payment (what was paid not known)	debit, credit, or a payment with no label	Unknown payee		Approved
+107	4. Payments, by payee type	transfer (payee not stated)	debit, credit, or a payment with no label	Unknown payee		Approved
+108	4. Payments, by payee type	counted on the paired row	debit, credit, or a payment with no label	Same area as the main payment		To review
+109	4. Payments, by payee type	digital gold	debit, credit, or a payment with no label	savings		Approved
+110	4. Payments, by payee type	business settlements (UPI merchant, POS)	debit, credit, or a payment with no label	business_income		Approved
+111	4. Payments, by payee type	payout from a payment platform (purpose not stated)	debit, credit, or a payment with no label	Unknown payee		To review
+112	4. Payments, by payee type	groceries (online, quick commerce)	debit, credit, or a payment with no label	everyday_spending		To review
+113	4. Payments, by payee type	electricity	debit, credit, or a payment with no label	utilities		To review
+114	4. Payments, by payee type	crypto	debit, credit, or a payment with no label	trading_platforms		To review
+115	4. Payments, by payee type	home repairs and services	debit, credit, or a payment with no label	everyday_spending		To review
+116	4. Payments, by payee type	deposit (kind not stated)	debit, credit, or a payment with no label	Unknown payee		To review
+117	4. Payments, by payee type	tobacco and paan	debit, credit, or a payment with no label	everyday_spending		To review
+118	4. Payments, by payee type	furniture and appliances	debit, credit, or a payment with no label	everyday_spending		To review
+119	4. Payments, by payee type	cashback and rewards	debit, credit, or a payment with no label	No area on purpose		To review
+120	4. Payments, by payee type	hospital	debit, credit, or a payment with no label	health		To review
+121	4. Payments, by payee type	personal care and salon	debit, credit, or a payment with no label	everyday_spending		To review
+122	4. Payments, by payee type	clothing and footwear	debit, credit, or a payment with no label	everyday_spending		To review
+123	4. Payments, by payee type	jewellery (ornaments)	debit, credit, or a payment with no label	everyday_spending		To review
+124	4. Payments, by payee type	religious offerings and temple donations	debit, credit, or a payment with no label	everyday_spending		To review
+125	4. Payments, by payee type	overdue and penal charges	debit, credit, or a payment with no label	bank_fees		To review
+126	4. Payments, by payee type	interest received	debit, credit, or a payment with no label	savings		To review
+127	4. Payments, by payee type	loan recovery receipt	debit, credit, or a payment with no label	Unknown payee		To review
+128	4. Payments, by payee type	cab and auto	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+129	4. Payments, by payee type	insurance claims	debit, credit, or a payment with no label	insurance		To review
+130	4. Payments, by payee type	alcohol	debit, credit, or a payment with no label	everyday_spending		To review
+131	4. Payments, by payee type	kids' items	debit, credit, or a payment with no label	everyday_spending		To review
+132	4. Payments, by payee type	electronics	debit, credit, or a payment with no label	everyday_spending		To review
+133	4. Payments, by payee type	rent	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+134	4. Payments, by payee type	online courses	debit, credit, or a payment with no label	education		To review
+135	4. Payments, by payee type	government fees (passport, licence, registry)	debit, credit, or a payment with no label	govt_tax		To review
+136	4. Payments, by payee type	hotels and stays	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+137	4. Payments, by payee type	public transport	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+138	4. Payments, by payee type	salary	debit, credit, or a payment with no label	income		To review
+139	4. Payments, by payee type	failed-transaction charges	debit, credit, or a payment with no label	bank_fees		To review
+140	4. Payments, by payee type	milk and dairy delivery	debit, credit, or a payment with no label	everyday_spending		To review
+141	4. Payments, by payee type	society maintenance	debit, credit, or a payment with no label	travel_rent_lifestyle	Housing cost, same as house rent.	To review
+142	4. Payments, by payee type	water	debit, credit, or a payment with no label	utilities		To review
+143	4. Payments, by payee type	piped gas	debit, credit, or a payment with no label	utilities		To review
+144	4. Payments, by payee type	LPG cylinder	debit, credit, or a payment with no label	utilities		To review
+145	4. Payments, by payee type	broadband	debit, credit, or a payment with no label	telecom		To review
+146	4. Payments, by payee type	DTH / cable	debit, credit, or a payment with no label	telecom		To review
+147	4. Payments, by payee type	domestic help wages	debit, credit, or a payment with no label	everyday_spending		To review
+148	4. Payments, by payee type	OTT and streaming	debit, credit, or a payment with no label	mandates_subscriptions		To review
+149	4. Payments, by payee type	cloud storage	debit, credit, or a payment with no label	mandates_subscriptions		To review
+150	4. Payments, by payee type	online gaming purchases	debit, credit, or a payment with no label	everyday_spending		To review
+151	4. Payments, by payee type	FASTag and toll	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+152	4. Payments, by payee type	parking	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+153	4. Payments, by payee type	vehicle purchase or down payment	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+154	4. Payments, by payee type	trains (long distance)	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+155	4. Payments, by payee type	intercity bus	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+156	4. Payments, by payee type	visas and travel fees	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+157	4. Payments, by payee type	doctor and clinic	debit, credit, or a payment with no label	health		To review
+158	4. Payments, by payee type	dental and eye care	debit, credit, or a payment with no label	health		To review
+159	4. Payments, by payee type	health devices	debit, credit, or a payment with no label	health		To review
+160	4. Payments, by payee type	school fees	debit, credit, or a payment with no label	education		To review
+161	4. Payments, by payee type	college fees	debit, credit, or a payment with no label	education		To review
+162	4. Payments, by payee type	coaching and tuition	debit, credit, or a payment with no label	education		To review
+163	4. Payments, by payee type	exam and application fees	debit, credit, or a payment with no label	education		To review
+164	4. Payments, by payee type	books and stationery	debit, credit, or a payment with no label	education		To review
+165	4. Payments, by payee type	gym and fitness	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+166	4. Payments, by payee type	gifts	debit, credit, or a payment with no label	everyday_spending		To review
+167	4. Payments, by payee type	pets	debit, credit, or a payment with no label	everyday_spending		To review
+168	4. Payments, by payee type	movies and events	debit, credit, or a payment with no label	travel_rent_lifestyle		To review
+169	4. Payments, by payee type	professional fees	debit, credit, or a payment with no label	everyday_spending		To review
+170	4. Payments, by payee type	transfers to family (support)	debit, credit, or a payment with no label	people_flows		To review
+171	4. Payments, by payee type	transfers from family	debit, credit, or a payment with no label	people_flows		To review
+172	4. Payments, by payee type	remittances home	debit, credit, or a payment with no label	people_flows		To review
+173	4. Payments, by payee type	loan from a person	debit, credit, or a payment with no label	people_flows		To review
+174	4. Payments, by payee type	weddings and ceremonies	debit, credit, or a payment with no label	everyday_spending		To review
+175	4. Payments, by payee type	festivals and puja	debit, credit, or a payment with no label	everyday_spending		To review
+176	4. Payments, by payee type	community and caste-association contributions	debit, credit, or a payment with no label	everyday_spending		To review
+177	4. Payments, by payee type	charity and NGO donations	debit, credit, or a payment with no label	everyday_spending		To review
+178	4. Payments, by payee type	gold loan interest or repayment	debit, credit, or a payment with no label	gold_loan, due_soon	A way into gold_loan	To review
+179	4. Payments, by payee type	home loan EMI	debit, credit, or a payment with no label	due_soon		To review
+180	4. Payments, by payee type	education loan EMI	debit, credit, or a payment with no label	education, due_soon		To review
+181	4. Payments, by payee type	consumer durable EMI	debit, credit, or a payment with no label	paylater_shopping, due_soon	A way into paylater_shopping	To review
+182	4. Payments, by payee type	BNPL / pay-later repayment	debit, credit, or a payment with no label	paylater_shopping, due_soon	A way into paylater_shopping	To review
+183	4. Payments, by payee type	credit from a lender (purpose not confirmed)	debit, credit, or a payment with no label	Unknown payee	Could be a loan payout or a refund.	To review
+184	4. Payments, by payee type	recurring deposit	debit, credit, or a payment with no label	savings		To review
+185	4. Payments, by payee type	fixed deposit	debit, credit, or a payment with no label	savings		To review
+186	4. Payments, by payee type	mutual fund / SIP	debit, credit, or a payment with no label	savings		To review
+187	4. Payments, by payee type	physical gold purchase	debit, credit, or a payment with no label	savings		To review
+188	4. Payments, by payee type	PPF / NPS / EPF voluntary	debit, credit, or a payment with no label	savings		To review
+189	4. Payments, by payee type	chit fund contribution	debit, credit, or a payment with no label	savings		To review
+190	4. Payments, by payee type	chit fund prize received	debit, credit, or a payment with no label	savings		To review
+191	4. Payments, by payee type	P2P lending	debit, credit, or a payment with no label	savings		To review
+192	4. Payments, by payee type	dividends	debit, credit, or a payment with no label	savings		To review
+193	4. Payments, by payee type	insurance with savings	debit, credit, or a payment with no label	insurance, savings		To review
+194	4. Payments, by payee type	life (term)	debit, credit, or a payment with no label	insurance		To review
+195	4. Payments, by payee type	health	debit, credit, or a payment with no label	insurance	In N7 this means a health insurance premium. Medical spends have their own categories.	To review
+196	4. Payments, by payee type	vehicle	debit, credit, or a payment with no label	insurance	In N7 this means a vehicle insurance premium	To review
+197	4. Payments, by payee type	PMJJBY / PMSBY	debit, credit, or a payment with no label	insurance		To review
+198	4. Payments, by payee type	gadget and other	debit, credit, or a payment with no label	insurance	In N7 this means gadget insurance	To review
+199	4. Payments, by payee type	income tax	debit, credit, or a payment with no label	govt_tax		To review
+200	4. Payments, by payee type	income tax refund	debit, credit, or a payment with no label	govt_tax		To review
+201	4. Payments, by payee type	property tax	debit, credit, or a payment with no label	govt_tax		To review
+202	4. Payments, by payee type	traffic challans and fines	debit, credit, or a payment with no label	vehicle_legal	A way into vehicle_legal	To review
+203	4. Payments, by payee type	legal and court fees	debit, credit, or a payment with no label	vehicle_legal		To review
+204	4. Payments, by payee type	ATM withdrawal (cash)	debit, credit, or a payment with no label	No area on purpose	What the cash was spent on is not known.	To review
+205	4. Payments, by payee type	interest paid (overdraft)	debit, credit, or a payment with no label	bank_fees		To review
+206	4. Payments, by payee type	wages (daily / weekly)	debit, credit, or a payment with no label	income		To review
+207	4. Payments, by payee type	freelance and gig payouts	debit, credit, or a payment with no label	income		To review
+208	4. Payments, by payee type	rent received	debit, credit, or a payment with no label	income		To review
+209	4. Payments, by payee type	pension	debit, credit, or a payment with no label	income		To review
+210	4. Payments, by payee type	government benefits (DBT, PM-Kisan, LPG subsidy, scholarships)	debit, credit, or a payment with no label	govt_benefits	A way into govt_benefits. N7 already has this category	To review
+211	4. Payments, by payee type	PF advance or withdrawal received	debit, credit, or a payment with no label	employer_contributions		To review
+212	4. Payments, by payee type	betting and fantasy sports	debit, credit, or a payment with no label	scams_fraud	The area already covers betting	To review
+213	4. Payments, by payee type	lottery	debit, credit, or a payment with no label	scams_fraud		To review
+214	4. Payments, by payee type	dating apps	debit, credit, or a payment with no label	No area on purpose	Private. The agent should not raise it	To review
+215	4. Payments, by payee type	adult content	debit, credit, or a payment with no label	No area on purpose	Private. The agent should not raise it	To review
+216	5. Label alone	investment_trade		trading_platforms	Buy, sell or redemption	Approved
+217	5. Label alone	balance		No area on purpose	Balance in an account	Approved
+218	5. Label alone	statement_available		No area on purpose	A statement was sent	Approved
+219	5. Label alone	service_notice		No area on purpose	Notice about an account, no money moved	Approved
+220	5. Label alone	bill_due		due_soon	A bill to pay	To review
+221	5. Label alone	offer		No area on purpose	An offer or advert	To review
+222	5. Label alone	telecom_usage		telecom	Data or call use, plan expiry	To review
+223	5. Label alone	charge_levied		bank_fees	A charge or fee was taken	To review
+224	5. Label alone	low_balance		bank_fees	Balance below the minimum	To review
+225	5. Label alone	terms_stated		costly_loan	Loan terms such as rate and fees	To review
+226	5. Label alone	application_status		loan_applications	Progress of an application	To review
+227	5. Label alone	credit_enquiry		loan_applications	A lender checked the credit report	To review
+228	5. Label alone	case_update		complaints_disputes	Complaint, request or case	To review
+229	5. Label alone	demand_on_existing_loan		credit_overdue, due_soon	Lender or broker asks for money now	To review
+230	5. Label alone	overdue_collection		credit_overdue	Payment is overdue	To review
+231	5. Label alone	account_closed		No area on purpose	An account was closed	To review
+232	5. Label alone	security_alert		scams_fraud	Failed or suspicious login	To review
+233	5. Label alone	account_opened		No area on purpose	An account was opened	To review
+234	5. Label alone	charge_notice		bank_fees	Charges will change or apply	To review
+235	5. Label alone	refund		refunds_failed_payments	Money coming back	To review
+236	5. Label alone	emi_paid		due_soon	EMI was paid	To review
+237	5. Label alone	consent		loan_applications	Consent to share data	To review
+238	5. Label alone	emi_conversion		credit_cards	Card spend turned into EMIs	To review
+239	5. Label alone	account_dormant		account_freeze	Account inactive or dormant	To review
+240	5. Label alone	emi_bounce		bank_bounces	EMI bounced	To review
+241	5. Label alone	payment_overdue		credit_overdue	Payment is overdue	To review
+242	5. Label alone	sanction_approval		loan_applications	Loan approved	To review
+243	5. Label alone	card_or_limit_change		credit_cards	Card or limit changed	To review
+244	5. Label alone	account_variant_changed		bank_limits	Account type changed	To review
+245	5. Label alone	over_limit		credit_cards	Card limit crossed	To review
+246	5. Label alone	hold_placed		account_freeze	Money or account on hold	To review
+247	5. Label alone	mandate_cancelled		mandates_subscriptions	AutoPay cancelled	To review
+248	5. Label alone	hold_released		account_freeze	Hold removed	To review
+249	5. Label alone	legal_notice		recovery_legal	Legal notice	To review
+250	5. Label alone	credit_report_summary		credit_score	Score and report summary	To review
+251	5. Label alone	payment_request		due_soon	Someone asked for money	To review
+252	5. Label alone	bureau_reporting		credit_overdue	Lender will report to a credit bureau	To review
+253	5. Label alone	kyc_or_ckyc_pull_by_lender		loan_applications	Lender pulled KYC	To review
+254	5. Label alone	tax_refund		govt_tax	Income tax refund	To review
+255	5. Label alone	reversal		refunds_failed_payments	An earlier debit was reversed	To review
+256	5. Label alone	cheque_return		bank_bounces	Cheque returned unpaid	To review
+257	5. Label alone	autopay_scheduled		mandates_subscriptions	AutoPay will be taken	To review
+258	5. Label alone	mandate_created		mandates_subscriptions	AutoPay set up	To review
+259	5. Label alone	mandate_paused		mandates_subscriptions	AutoPay paused	To review
+260	5. Label alone	mandate_resumed		mandates_subscriptions	AutoPay restarted	To review
+261	5. Label alone	mandate_request		mandates_subscriptions	AutoPay waiting for approval	To review
+262	5. Label alone	emi_conversion_cancelled		credit_cards	EMI conversion cancelled	To review
+263	5. Label alone	settlement_writeoff		credit_overdue, recovery_legal	Loan settled or written off	To review
+264	5. Label alone	disbursal		loan_applications, costly_loan	Loan money paid out	To review
+265	5. Label alone	loan_terms_changed		loan_changes	Rate, tenure or EMI changed	To review
+266	5. Label alone	loan_closed		loan_changes	Loan closed	To review
+267	5. Label alone	collection_agent		recovery_legal	A recovery agent or legal step	To review
+268	5. Label alone	mailbox_full		No area on purpose	Phone or mailbox storage is full	To review
+269	5. Label alone	business_enquiry		No area on purpose	New label. Shyam, task 1. Only a sign that the user runs a business	Approved
+270	5. Label alone	dividend		savings	Dividend received	To review
+271	5. Label alone	produce_sale		business_income	Money from selling farm produce	To review
+272	6. Document type, if nothing matched above	sanction_letter		loan_applications		To review
+273	6. Document type, if nothing matched above	loan_agreement, kfs		costly_loan		To review
+274	6. Document type, if nothing matched above	insurance_policy, premium_receipt		insurance		To review
+275	6. Document type, if nothing matched above	utility_bill		utilities, due_soon		To review
+276	6. Document type, if nothing matched above	tax_document		govt_tax		To review
+277	6. Document type, if nothing matched above	repayment_schedule, emi_receipt		due_soon		To review
+278	6. Document type, if nothing matched above	noc, closure_letter		loan_changes	Only when it is about a loan	To review
+279	7. Sender, if nothing matched above	sender_type = investment	Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release	trading_platforms		Approved
+280	7. Sender, if nothing matched above	sender_type = telecom	Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release	telecom		To review
+281	7. Sender, if nothing matched above	sender_type = insurance	Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release	insurance		To review
+282	7. Sender, if nothing matched above	sender_type = lender, loan app company	Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release	costly_loan		To review
+283	7. Sender, if nothing matched above	sender_type = credit bureau	Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release	report_error		To review
+284	8. Words in the message	Any message with no area so far	The words match lookup_4_words_classify, already in area_rules_v1.json	The area whose words match	Keeps the word search the code has today. It is the only way into rentals	To review

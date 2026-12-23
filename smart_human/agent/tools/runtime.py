@@ -17,6 +17,51 @@ from smart_human.agent.tools.base import I, L, O, S, schema
 from smart_human.agent.tools.resolve import resolve
 
 COVERAGE_STATUSES = ("findings", "nothing_found", "not_enough_data", "skipped")
+DISMISS_REASONS = ("promo", "old_resolved", "duplicate", "not_users", "informational", "no_action")
+MIN_DISMISSED = 3   # items read in full (t1_get) before an area with items may be closed as nothing_found
+
+
+def _read_in_full(ctx):
+    """Item IDs the session opened with t1_get in this run."""
+    out = set()
+    for e in ctx.trace.read():
+        if e.get("tool") == "t1_get" and not e.get("error"):
+            out |= {str(i) for i in e.get("output_ids") or [] if not str(i).startswith("q:")}
+    return out
+
+
+def _dismissed_problem(ctx, area, entry, dismissed):
+    """nothing_found on an area with items: the items looked at, each read in full and given a reason."""
+    n_items = int(entry.get("evidence_count") or entry.get("items") or 0)
+    need = min(MIN_DISMISSED, n_items)
+    if need <= 0:
+        return None
+    rows = [d for d in dismissed or [] if isinstance(d, dict) and d.get("id")]
+    bad_reason = [d["id"] for d in rows if d.get("reason") not in DISMISS_REASONS]
+    if bad_reason:
+        return f"each dismissed item needs a reason from: {', '.join(DISMISS_REASONS)} (wrong: {', '.join(bad_reason[:5])})"
+    read = _read_in_full(ctx)
+    in_area = set()
+    if ctx.t1 is not None and rows:
+        q = ",".join("?" * len(rows))
+        in_area = {r[0] for r in ctx.t1.db.execute(f"select id from item_area where area=? and id in ({q})",
+                                                    [area] + [d["id"] for d in rows])}
+    ok = [d for d in rows if d["id"] in read and (ctx.t1 is None or d["id"] in in_area)]
+    if len(ok) >= need:
+        return None
+    unread = [d["id"] for d in rows if d["id"] not in read]
+    other = [d["id"] for d in rows if d["id"] in read and d["id"] not in in_area]
+    sample = list(entry.get("sample_ids") or [])[:5]
+    msg = (f"{area} has {n_items} items: before nothing_found, read at least {need} of them in full with t1_get and list them in "
+           f"dismissed as {{id, reason}} ({' | '.join(DISMISS_REASONS)}). Counted so far: {len(ok)}.")
+    if unread:
+        msg += f" Not read with t1_get: {', '.join(unread[:5])}."
+    if other:
+        msg += f" Not in this area: {', '.join(other[:5])}."
+    if sample:
+        msg += f" Items to start with: {', '.join(sample)}."
+    msg += " If one of them is worth telling the user, propose it instead."
+    return msg
 VERDICTS = ("pass", "fix", "hold", "remove")
 HOLD_CODES = ("sensitive_topic", "regulatory", "person_unknown", "evidence_conflict", "needs_user_answer")
 REMOVE_CODES = ("wrong_fact", "not_this_user", "already_told", "not_material", "unsafe_advice", "stale")
@@ -112,16 +157,34 @@ def record_coverage(ctx, args):
     if bad:
         raise ToolError("unknown_query", f"these query IDs were not returned by a T1 call in this run: {', '.join(bad[:10])}")
     finds = list(args.get("finding_ids") or [])
-    have = {f.get("finding_id") for f in ctx.rows("findings.jsonl")}
+    have = {f.get("finding_id"): f for f in ctx.rows("findings.jsonl")}
     if [f for f in finds if f not in have]:
         raise ToolError("unknown_finding", "cite finding IDs returned by t6_propose_finding")
+    if status == "findings":
+        if not finds:
+            raise ToolError("missing_input", "findings needs the finding IDs returned by t6_propose_finding for this area")
+        wrong = [fid for fid in finds if (have.get(fid) or {}).get("area") != area]
+        if wrong:
+            raise ToolError("bad_input", "finding IDs must belong to this area")
     if status == "nothing_found" and not qs:
         raise ToolError("missing_input", "nothing_found needs the query IDs of the searches that found nothing")
     if status == "nothing_found":
         why = _weak_check(ctx, area, qs)
         if why:
             raise ToolError("weak_check", why)
-    row = dict(area=area, status=status, query_ids=qs, finding_ids=finds, note=args.get("note", ""), step=ctx.trace.step)
+        am = ctx.get("area_map.json") or {}
+        entry = next((e for e in am.get("areas") or [] if e.get("area") == area), None) or {}
+        why = _dismissed_problem(ctx, area, entry, args.get("dismissed"))
+        if why:
+            raise ToolError("not_read", why)
+    if status in ("not_enough_data", "skipped"):
+        am = ctx.get("area_map.json") or {}
+        entry = next((e for e in am.get("areas") or [] if e.get("area") == area), None) or {}
+        if int(entry.get("evidence_count") or 0) > 0:
+            raise ToolError("bad_input", f"{area} has items: search it and record findings or nothing_found; "
+                            f"{status} is only for an area with no items")
+    row = dict(area=area, status=status, query_ids=qs, finding_ids=finds, note=args.get("note", ""), step=ctx.trace.step,
+               dismissed=[dict(id=d.get("id"), reason=d.get("reason")) for d in args.get("dismissed") or [] if isinstance(d, dict)])
     ctx.append("coverage.jsonl", row)
     return dict(recorded=True, area=area, status=status)
 
@@ -365,9 +428,12 @@ def submit_message(ctx, args):
 
 
 def register(reg):
-    reg.tool("record_coverage", "Record what you did with an area: findings (with finding IDs), nothing_found (with the T1 query IDs "
-             "of the searches that found nothing), not_enough_data, or skipped (say why in note). Every area on the map needs one.",
-             schema(dict(area=S(), status=S(" | ".join(COVERAGE_STATUSES)), query_ids=L(S()), finding_ids=L(S()), note=S()),
+    reg.tool("record_coverage", "Record what you did with an area: findings (with the finding IDs for that area), nothing_found (with the T1 query IDs "
+             "of the searches that targeted it, and, when the area has items, at least 3 of them read in full with t1_get listed in "
+             "dismissed with a reason), not_enough_data, or skipped (only for an area with no items). Every area on the map needs one.",
+             schema(dict(area=S(), status=S(" | ".join(COVERAGE_STATUSES)), query_ids=L(S()), finding_ids=L(S()), note=S(),
+                         dismissed=L(O(dict(id=S("an item ID read with t1_get"), reason=S(" | ".join(DISMISS_REASONS)))),
+                                     "items looked at and why none is worth telling the user")),
                     ["area", "status"]), roles=("investigator",))(record_coverage)
     reg.tool("get_finding", "Read one finding of this run by its ID.", schema(dict(finding_id=S()), ["finding_id"]),
              roles=("investigator", "auditor", "writer"))(get_finding)

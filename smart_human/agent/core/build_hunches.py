@@ -3,7 +3,7 @@
     python -m smart_human.agent.core.build_hunches <path to hunches_v3.json>
 
 The library holds 231 generic expert questions ("hunches"), each with the facts that confirm it and the facts that kill it.
-No user data is in it. Each hunch is mapped onto one of our 34 areas (assets/areas_v1.json):
+No user data is in it. Each hunch is mapped onto one of our 40 areas (assets/areas_v1.json):
   direct          its own `area` is one of ours;
   keyword:<word>  its question names a topic of one area that fits its library group (first match in GROUPS[group]);
   group:<group>   the default area for its library group.
@@ -54,7 +54,7 @@ GROUPS = {
               "govt_tax"),
     "bills": ([(r"phone|mobile|broadband|dth|ott|sims?|voice|telecom|recharged", "telecom"),
                (r"fastag|toll", "vehicle_legal"), (r"pay-?later|credit line", "paylater_shopping")], "utilities"),
-    "lifestyle": ([(r"food|swiggy|zomato|quick-commerce|delivery|restaurant|dining", "food_delivery"),
+    "lifestyle": ([(r"food|swiggy|zomato|quick-commerce|delivery|restaurant|dining", "everyday_spending"),
                    (r"pay-?later|no-cost", "paylater_shopping"), (r"streaming|ott|subscriptions?", "mandates_subscriptions"),
                    (r"pharmacy|medicines|diagnostics", "health"), (r"school|college|coaching|education", "education"),
                    (r"rewards?|surcharge", "rewards"), (r"betting|gaming|alcohol|dating", "scams_fraud")],

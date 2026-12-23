@@ -11,7 +11,7 @@ There is no Python in here. The service itself is `smart_human/api/agent.py` (`A
 the version from `package.json`:
 
 ```bash
-python -m smart_human.agent.api_spec --version 0.2.0 --out clients/js/openapi.json --js clients/js/spec.js
+python -m smart_human.agent.api_spec --version 0.4.0 --out clients/js/openapi.json --js clients/js/spec.js
 ```
 
 Check before publishing:

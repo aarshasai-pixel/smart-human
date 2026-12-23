@@ -9,7 +9,7 @@ status = "proposed by Claude 21 Dec 2026; tune from the first runs"
 [investigator]
 # The handover sets max_tool_calls, max_usd, max_output_tokens and effort. These are the guards it leaves out.
 max_proposals = 80            # T6 calls per run before limit_reached. Ours: about 2.5 per area across 34 areas.
-max_tokens = 3_000_000        # input + output over the session. Spike: about $4.3–5 at about 200 calls. Context trimming keeps each turn under 650k characters.
+max_tokens = 8_000_000        # input + output over the session. A page-only profile with high thinking can pass 3M before 50 calls; cost still stops at max_usd.
 max_seconds = 1500            # under Cloud Tasks' 30-minute limit (D2 option A), leaving about 5 minutes for the code steps after it
 
 [auditor]
@@ -19,7 +19,7 @@ max_tool_calls = 20           # the prompt's budget is about 15; the platform al
 max_usd = 0.60
 max_output_tokens = 6000      # the per-claim verdict JSON with reasons
 effort = "medium"
-max_tokens = 400_000
+max_tokens = 900_000        # one audit reached 455k (input tokens add up over ~10 turns)
 max_seconds = 110            # under the platform's 120 s attempt
 
 [auditor_run]

@@ -1,13 +1,13 @@
 {
- "version": "areas_v1",
- "date": "2026-12-21",
- "status": "reviewed 21 Dec 2026",
+ "version": "areas_v1.1",
+ "date": "2026-12-23",
+ "status": "areas sheet 23 Dec 2026 (6 added, food_delivery renamed everyday_spending, 3 changed)",
  "note": "One entry per area the investigator must cover. required_sources: if one is missing for a user, the area's status is 'partial' (W2-02 §7). profile_sections: the profile_v1 sections T2 joins for this area. derived: built from other findings or the ledger, no messages of its own.",
  "areas": [
   {
    "id": "account_freeze",
    "name": "Account freeze / restriction",
-   "description": "Bank account frozen, restricted, inoperative or dormant, and what it takes to lift it",
+   "description": "Only real freezes, holds and dormant accounts, and what it takes to lift them. Ordinary bank notices are not here",
    "group": "credit",
    "risk_tier": "A",
    "derived": false,
@@ -486,7 +486,7 @@
   {
    "id": "rentals",
    "name": "Rented furniture and appliances",
-   "description": "Rented items or property: dues, late fees, pickup or legal notices",
+   "description": "Rented furniture and appliances: dues, late fees, pickup or legal notices (house rent is in travel_rent_lifestyle)",
    "group": "legal",
    "risk_tier": "A",
    "derived": false,
@@ -501,8 +501,6 @@
     "chk_rentals"
    ],
    "search_words": [
-    "monthly rent",
-    "rent due",
     "furniture rental",
     "appliance rental",
     "monthly rental",
@@ -515,7 +513,7 @@
   },
   {
    "id": "bank_limits",
-   "name": "Bank account limits, KYC update due, digital blocking",
+   "name": "Account service, KYC and limits",
    "description": "KYC, Aadhaar/PAN linking, and limits or restrictions they cause",
    "group": "credit",
    "risk_tier": "B",
@@ -722,9 +720,9 @@
    ]
   },
   {
-   "id": "food_delivery",
-   "name": "Food delivery and quick commerce",
-   "description": "Food delivery spending",
+   "id": "everyday_spending",
+   "name": "Everyday spending: shopping, groceries and food",
+   "description": "Shopping, groceries, food delivery and dining; payments to a shop when what was bought is not known",
    "group": "spend",
    "risk_tier": "C",
    "derived": false,
@@ -743,7 +741,9 @@
     "delivery partner",
     "groceries",
     "grocery",
-    "restaurant"
+    "restaurant",
+    "order placed",
+    "your order"
    ]
   },
   {
@@ -803,8 +803,8 @@
   },
   {
    "id": "travel_rent_lifestyle",
-   "name": "Travel, car rental, housing, gym, OTT",
-   "description": "Travel, rent and lifestyle spending",
+   "name": "Travel, housing (rent and society maintenance), gym, OTT",
+   "description": "Travel, house rent, society maintenance and lifestyle spending. Rented furniture and appliances stay in rentals",
    "group": "spend",
    "risk_tier": "C",
    "derived": false,
@@ -828,7 +828,9 @@
     "petrol",
     "fastag",
     "toll plaza",
-    "gym"
+    "gym",
+    "house rent",
+    "society maintenance"
    ]
   },
   {
@@ -883,6 +885,170 @@
     "chk_joins"
    ],
    "search_words": []
+  },
+  {
+   "id": "refunds_failed_payments",
+   "name": "Refunds not received and failed payments",
+   "description": "Refunds not received, and payments that failed after money left the account",
+   "group": "spend",
+   "risk_tier": "B",
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "cashflow",
+    "events"
+   ],
+   "checkers": [
+    "chk_refunds"
+   ],
+   "search_words": [
+    "refund",
+    "refunded",
+    "reversal",
+    "reversed",
+    "failed transaction",
+    "transaction failed",
+    "credited back",
+    "chargeback"
+   ],
+   "derived": false
+  },
+  {
+   "id": "recovery_legal",
+   "name": "Recovery, legal notices and defaults",
+   "description": "Legal notices, recovery visits, repossession, settlement offers, and loan defaults reported to NeSL",
+   "group": "legal",
+   "risk_tier": "A",
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "loans",
+    "credit_report",
+    "events"
+   ],
+   "checkers": [
+    "chk_recovery_legal"
+   ],
+   "search_words": [
+    "legal notice",
+    "recovery agent",
+    "repossession",
+    "settlement offer",
+    "one time settlement",
+    "arbitration",
+    "sarfaesi",
+    "nesl"
+   ],
+   "derived": false
+  },
+  {
+   "id": "credit_score",
+   "name": "Credit score changes",
+   "description": "Score changes, what caused them, and how to improve",
+   "group": "credit",
+   "risk_tier": "B",
+   "required_sources": [
+    "bureau"
+   ],
+   "profile_sections": [
+    "credit_report"
+   ],
+   "checkers": [
+    "chk_bureau"
+   ],
+   "search_words": [
+    "credit score",
+    "cibil score",
+    "score dropped",
+    "score increased",
+    "credit report updated"
+   ],
+   "derived": false
+  },
+  {
+   "id": "loan_changes",
+   "name": "Changes to a loan",
+   "description": "Rate changes, loan sold to another company, part-payment, closure, NOC",
+   "group": "credit",
+   "risk_tier": "B",
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "loans"
+   ],
+   "checkers": [
+    "chk_loan_changes"
+   ],
+   "search_words": [
+    "rate of interest revised",
+    "interest rate revised",
+    "loan has been assigned",
+    "part payment",
+    "part-payment",
+    "foreclosure",
+    "no objection certificate",
+    "loan closed"
+   ],
+   "derived": false
+  },
+  {
+   "id": "govt_benefits",
+   "name": "Government benefits",
+   "description": "Subsidies including LPG, scholarships and scheme money",
+   "group": "income",
+   "risk_tier": "B",
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "income",
+    "cashflow"
+   ],
+   "checkers": [
+    "chk_govt_benefits"
+   ],
+   "search_words": [
+    "pm kisan",
+    "pm-kisan",
+    "scholarship",
+    "dbt",
+    "subsidy",
+    "lpg subsidy"
+   ],
+   "derived": false
+  },
+  {
+   "id": "complaints_disputes",
+   "name": "Complaints, disputes and appeals",
+   "description": "Complaints and service requests raised by the user, and tax appeals",
+   "group": "legal",
+   "risk_tier": "B",
+   "required_sources": [
+    "sms",
+    "email"
+   ],
+   "profile_sections": [
+    "events"
+   ],
+   "checkers": [
+    "chk_complaints"
+   ],
+   "search_words": [
+    "complaint number",
+    "complaint registered",
+    "service request",
+    "grievance",
+    "appeal",
+    "dispute"
+   ],
+   "derived": false
   }
  ]
 }

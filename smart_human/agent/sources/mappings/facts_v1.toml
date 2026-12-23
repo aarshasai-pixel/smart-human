@@ -12,6 +12,10 @@ accounts     = "n5/accounts.json"
 documents    = "n6/documents.json"
 doc_text_dir = "n6/text"
 categorised  = "n7/ledger_categorised.jsonl"
+# v3 pipeline (profile-builder): one row per fact; their labels go straight to the fact rules (no crosswalk)
+facts_n4     = "n4/facts.jsonl"
+facts_n6     = "n6/facts.jsonl"
+labels_n7    = "n7/labels.jsonl"           # N7 payee type per fact or payment; ledger_categorised.jsonl is used when it is missing
 bureau       = "n8/bureau.json"
 app_data     = "n8/app_data.json"
 loans        = "n8/loans.json"

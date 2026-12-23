@@ -1,6 +1,6 @@
 """Step 3 · Who is this about (spec not written; BUILD_PLAN §7). Code-only first version:
 an account number (last 4) owned in the N5 account registry -> holder (SELF) or family (H1...); a ledger row's owner the
-same way; everything else unknown. Written back to T1 `person`; per-area counts as AreaMap person_tags.
+same way; credit-report and app items -> holder (rules holder_sources); everything else unknown. Written back to T1 `person`; per-area counts as AreaMap person_tags.
 Rules: assets/person_rules.json."""
 import re
 from collections import Counter, defaultdict
@@ -31,11 +31,14 @@ def run(ctx):
             for m in r.get("message_ids") or []:
                 by_msg[m] = p
     mapping = {}
+    holder_sources = set(rules.get("holder_sources") or [])
     for iid, text in ctx.t1.db.execute("select id, text from items"):
         p = by_msg.get(iid)
         if not p:
             found = {owners[m.group(1)] for x in rx for m in x.finditer(text or "") if m.group(1) in owners}
             p = found.pop() if len(found) == 1 else None
+        if not p and iid.split(":", 1)[0] in holder_sources:
+            p = "holder"
         if p:
             mapping[iid] = p
     ctx.t1.set_person(mapping)

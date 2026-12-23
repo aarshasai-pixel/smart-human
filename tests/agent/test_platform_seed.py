@@ -73,7 +73,7 @@ def test_proposed_auditor_and_writer_prompts_are_seeded():
 
 def test_published_spec_has_every_operation():
     spec = load_published_spec()
-    assert spec["info"]["version"] == "0.3.0"
+    assert spec["info"]["version"] == "0.4.0"
 
 
 def test_with_real_prompts_every_intent_is_written(tmp_path):

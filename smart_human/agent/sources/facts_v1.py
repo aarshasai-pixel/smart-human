@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tomllib
+from collections import defaultdict
 from functools import cached_property
 
 from smart_human.agent.model import ids
@@ -25,6 +26,12 @@ def _money(v):
         return float(m.group(0).replace(",", "")) if m else None
     except ValueError:
         return None
+
+
+def _fid(x):
+    """A fact id as N4/N6 write it: N5 prefixes members with their node ("n4:", "n6:", "api:")."""
+    x = str(x)
+    return x.split(":", 1)[1] if re.match(r"^(n4|n6|api):", x) else x
 
 
 def _base(k):
@@ -217,14 +224,19 @@ class FactsV1(DataSource):
         key = f"{rep.get('bureau') or 'bureau'}-{(rep.get('as_of') or '')[:10]}"
         date = (rep.get("as_of") or "")[:10]
         out = []
-        for n, a in enumerate(b.get("accounts") or []):
-            amts = [dict(value=float(a[k]), role=k) for k in ("outstanding", "overdue", "emi", "credit_limit", "sanctioned")
-                    if isinstance(a.get(k), (int, float)) and not isinstance(a.get(k), bool)]
+        for n, a in enumerate(self._bureau_accounts(b)):
+            amts = []
+            for k in ("outstanding", "overdue", "emi", "credit_limit", "sanctioned"):
+                val = _money(a.get(k))
+                if val is not None:
+                    amts.append(dict(value=val, role=k))
             text = (f"Credit report ({rep.get('bureau')}, as of {date}): {a.get('lender')} {a.get('type')} account ending "
                     f"{a.get('last4')}; status {a.get('status')}; opened {a.get('opened')}; closed {a.get('closed')}; "
                     f"outstanding {a.get('outstanding')}; overdue {a.get('overdue')}; EMI {a.get('emi')}; "
+                    f"interest rate {a.get('interest_rate')}; tenure {a.get('tenure')}; "
                     f"credit limit {a.get('credit_limit')}; sanctioned {a.get('sanctioned')}; max DPD {a.get('max_dpd')}; "
-                    f"last payment {a.get('last_payment')}; reported {a.get('date_reported')}")
+                    f"months with DPD {a.get('months_dpd_gt0')}; last payment {a.get('last_payment')}; "
+                    f"reported {a.get('date_reported')}")
             out.append(dict(id=ids.bureau_id(key, a.get("lender"), a.get("last4"), n), raw_key=f"account[{n}]", source="bureau",
                             event_date=str(a.get("date_reported") or date)[:10] if a.get("date_reported") not in (None, "no data") else date,
                             seen_date=date, ts=date, sender=rep.get("bureau") or "bureau", subject=None, text=text,
@@ -248,6 +260,122 @@ class FactsV1(DataSource):
                             text=text, sender_type="credit_bureau", msg_type="enquiry", msg_class="fact", entity=lender,
                             counterparty=lender, payee_type=None, direction=None, amounts=[], doc=None, locked=False,
                             text_quality=None, language="en", money_like=False, record=e))
+        return out
+
+    @staticmethod
+    def _bureau_accounts(b):
+        """Tradelines, one per loan: a loan in several credit reports (same lender, open date and amount) is kept once,
+        the most recently reported; the others are listed in also_reported_as."""
+        accts = list(b.get("accounts") or [])
+        for rep in list(b.get("reports") or []) + list(b.get("bureau_reports_in_documents") or []):   # other reports
+            accts += list((rep or {}).get("accounts") or []) if isinstance(rep, dict) else []
+
+        def key(a):
+            lender = re.sub(r"[^a-z0-9]", "", str(a.get("lender") or "").lower())
+            amt = _money(a.get("sanctioned")) or _money(a.get("credit_limit")) or _money(a.get("disbursed"))
+            opened = str(a.get("opened") or "")[:10]
+            return (lender, opened, amt) if lender and opened and opened != "no data" and amt else None
+        keep, seen = [], {}
+        for a in accts:
+            k = key(a)
+            if k is None:
+                keep.append(a)
+                continue
+            if k not in seen:
+                seen[k] = len(keep)
+                keep.append(a)
+                continue
+            cur = keep[seen[k]]
+            newer, older = (a, cur) if str(a.get("date_reported") or "") > str(cur.get("date_reported") or "") else (cur, a)
+            newer = dict(newer, also_reported_as=list(cur.get("also_reported_as") or []) + [
+                dict(source=older.get("source"), date_reported=older.get("date_reported"), last4=older.get("last4"))])
+            keep[seen[k]] = newer
+        return keep
+
+    # ---------------------------------------------------------------- v3 facts (fact rules)
+    @cached_property
+    def is_v3(self):
+        return os.path.exists(self._p("facts_n4")) or os.path.exists(self._p("facts_n6"))
+
+    @cached_property
+    def _payments(self):
+        """fact_id -> (payment_id, payee type, in ledger) from the N5 ledger (payment_id + members, or v3 group_id + fids)
+        and N7 (labels.jsonl when present, else ledger_categorised.jsonl)."""
+        pay, members = {}, defaultdict(list)
+        for r in self._ledger_raw:
+            if r.get("kind") == "unexplained":
+                continue
+            pid = r.get("payment_id") or r.get("group_id") or r.get("row_id")
+            fids = [m.get("fact_id") or m.get("fid") for m in r.get("members") or [] if isinstance(m, dict)]
+            fids += [x for x in r.get("fids") or [] if isinstance(x, str)]
+            fids = [_fid(x) for x in fids if x]          # N5 writes "n4:<fact_id>", "n6:<fact_id>", "api:<id>"
+            if r.get("fact_id"):
+                fids.append(r["fact_id"])
+            for fid in fids:
+                if fid:
+                    pay.setdefault(fid, pid)
+                    members[pid].append(fid)
+            for k in (r.get("row_id"), r.get("payment_id"), r.get("group_id")):
+                if k:
+                    members.setdefault(k, members[pid])
+        cat = {}
+        rows = self._jsonl("labels_n7") if "labels_n7" in self.files else []
+        n7 = [c for c in list(rows) + list(self._categorised.values())
+              if c.get("category") or c.get("payee_type") or c.get("label")]
+        for c in n7:        # a category given for the fact itself wins over its payment's
+            for k in ("fact_id", "fid"):
+                if c.get(k):
+                    cat.setdefault(c[k], c.get("category") or c.get("payee_type") or c.get("label"))
+        for c in n7:
+            for k in ("payment_id", "row_id", "group_id"):
+                for fid in members.get(c.get(k)) or []:
+                    cat.setdefault(fid, c.get("category") or c.get("payee_type") or c.get("label"))
+        return pay, cat
+
+    @cached_property
+    def _doc_page_item(self):
+        """N6 (doc_id, page) -> the document page's item id."""
+        out = {}
+        for d in self.documents():
+            h = d.get("sha1") or ids.short_hash(d.get("file"))
+            for p in range(1, int(d.get("pages") or 0) + 1):
+                out[(d.get("doc_id"), p)] = ids.doc_id(h, p)
+        return out
+
+    def facts(self):
+        if not self.is_v3:
+            return []
+        pay, cat = self._payments
+        text = {m["msg_id"]: f"{m.get('subject') or ''} {m.get('text') or ''}" for m in self._messages}
+        out = []
+        for key in ("facts_n4", "facts_n6"):
+            for r in self._jsonl(key):
+                fid = r.get("fact_id") or r.get("n6_fact_id")
+                if not fid:
+                    continue
+                if key == "facts_n4":
+                    item = self.msg_item_id.get(r.get("msg_id"))
+                    body = text.get(r.get("msg_id"), "")
+                else:
+                    item = self._doc_page_item.get((r.get("doc_id"), int(r.get("page") or 1)))
+                    body = " ".join(str(v) for v in (r.get("fields") or {}).values() if isinstance(v, (str, int, float)))
+                lab = self._labels.get(r.get("msg_id"), {}) if key == "facts_n4" else {}
+                out.append(dict(
+                    fact_id=fid, item_id=item, node=key[-2:], ts=r.get("ts_iso") or "",
+                    label=r.get("event") or r.get("label"), fact_type=r.get("fact_type"), status=r.get("status"),
+                    account_type=r.get("account_type"), sender_type=r.get("sender_type"),
+                    document_type=r.get("document_type") or (r.get("fields") or {}).get("document_type"),
+                    company=r.get("company"), sender=r.get("sender_entity"), fields=r.get("fields") or {},
+                    suspected_scam=r.get("suspected_scam") or lab.get("suspected_scam"), payee_type=cat.get(fid),
+                    payment_id=pay.get(fid), in_ledger=fid in pay, text=body))
+        have = {f["item_id"] for f in out if f["node"] == "n4"}
+        for mid, lab in self._labels.items():          # N4 writes no fact for a suspected scam: rule 1 still sees it
+            item = self.msg_item_id.get(mid)
+            if lab.get("suspected_scam") and item and item not in have:
+                out.append(dict(fact_id=f"scam:{mid}", item_id=item, node="n4", ts="", label=None, fact_type=None,
+                                status=None, account_type=None, sender_type=lab.get("sender_type"), document_type=None,
+                                company=lab.get("institution"), sender=None, fields={}, suspected_scam=True,
+                                payee_type=None, payment_id=None, in_ledger=False, text=text.get(mid, "")))
         return out
 
     def _app_items(self):
@@ -286,8 +414,14 @@ class FactsV1(DataSource):
         L = self.map["ledger"]
         out = []
         for r in self._ledger_raw:
-            if r.get("kind") != "transaction" or r.get("merged_into") or r.get("amount") is None:
+            if r.get("kind") not in (None, "transaction") or r.get("merged_into") or r.get("amount") is None:
                 continue
+            if r.get("status") not in (None, "completed"):   # v3: open rows are unexplained intervals
+                continue
+            if not r.get("row_id"):
+                r = dict(r, row_id=r.get("payment_id") or r.get("group_id"))
+                if not r["row_id"]:
+                    continue
             c = self._categorised.get(r.get("row_id"), {})
             group, cat = c.get("group"), c.get("category")
             lender = c.get("counterparty") if group in L["lender_groups"] and cat not in L["not_lender_categories"] else None

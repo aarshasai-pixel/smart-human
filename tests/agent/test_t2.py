@@ -29,3 +29,28 @@ def test_changes_first_run_and_current_state(ctx):
 def test_memory_empty_for_new_user(ctx):
     m = call(ctx, "t2_memory")
     assert all(v == [] for v in m.values())
+
+
+def test_cut_page_finishes_when_sections_are_shortened():
+    """A page over PAGE_BUDGET used to loop forever: a cut section stayed longer than 41 lines."""
+    from smart_human.agent.tools.t2_profile import PAGE_BUDGET, cut_page
+    lines = ["# Profile"]
+    for i in range(8):
+        lines.append(f"## Section {i}")
+        lines.extend(f"line {j} " + ("x" * 80) for j in range(80))
+    text = "\n".join(lines)
+    assert len(text.encode("utf-8")) > PAGE_BUDGET
+    body, truncated = cut_page(text)
+    assert truncated
+    assert body.count("lines cut") == len(truncated)
+    assert "t2_profile_page" in body
+    assert len(body.encode("utf-8")) <= PAGE_BUDGET
+
+
+def test_profile_page_section_is_paged(ctx):
+    first = call(ctx, "t2_profile_page", section="1")
+    assert first.get("error") is None
+    assert len(first.get("page") or "") <= 12000
+    if first.get("next_offset"):
+        nxt = call(ctx, "t2_profile_page", section="1", offset=int(first["next_offset"]))
+        assert nxt.get("error") is None and nxt.get("page") is not None

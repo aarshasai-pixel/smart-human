@@ -13,7 +13,7 @@ def _propose(ctx):
     bills = [i["id"] for i in call(ctx, "t1_search", text_any=["house id"], limit=50)["items"]]
     cnt = call(ctx, "t1_count", definition="house tax bills", text_any=["house id"])
     cutoff = ctx.run.data_cutoff
-    out = call(ctx, "t6_propose_finding", area="govt_tax", subject="Lucknow Nagar Nigam", kind="recurring_bill",
+    out = call(ctx, "t6_propose_finding", area="govt_tax", subject="Lucknow Nagar Nigam", kind="check", action="1. Open the latest house tax bill. 2. Pay it before the due date.",
                person="holder", depth="D1", title="House tax bills every month",
                claims=[dict(text="There were 12 house tax bills; the amount went from ₹5,008 to ₹5,354.", type="data",
                             support=[bills[0], bills[-1], cnt["count_id"]], as_of=cutoff)],

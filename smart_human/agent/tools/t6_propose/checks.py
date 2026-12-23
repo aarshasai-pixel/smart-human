@@ -8,7 +8,9 @@ from smart_human.agent.core import numbers
 from smart_human.agent.model.ids import RAW_PREFIXES, prefix
 from smart_human.agent.model.objects import CLAIM_TYPES, DEPTHS, PERSONS, STRENGTHS
 
-DATA_PREFIXES = set(RAW_PREFIXES) | {"fact", "txn", "chk", "user"}
+DATA_PREFIXES = set(RAW_PREFIXES) | {"fact", "page", "txn", "chk", "user"}
+KINDS = ("act", "fix", "save", "check", "question")
+OPPORTUNITY_KINDS = ("avoid", "recover", "switch", "use_existing", "claim", "entitlement", "protect")
 DERIVED_PREFIXES = {"calc", "count"}
 
 
@@ -47,11 +49,15 @@ def c2_ids(ctx, f, cache):
         for sid in sup:
             r = cache(sid)
             if not r.get("exists"):
-                out.append(P(2, f"claim {i}: {sid} does not exist for this user and run ({r.get('reason')})"))
+                hint = ""
+                if prefix(sid) == "fact" and ctx.t2 is None:
+                    hint = (" This run has a profile page only, so fact: IDs do not exist: cite the page line as page:<key>#L<n> "
+                            "from t2_profile_page, or the raw item (sms:, email:, bureau:) it rests on.")
+                out.append(P(2, f"claim {i}: {sid} does not exist for this user and run ({r.get('reason')}).{hint}"))
         kinds = {prefix(s) for s in sup}
         t = c.get("type")
         if t == "data" and not kinds & DATA_PREFIXES:
-            out.append(P(2, f"claim {i}: a data claim needs raw evidence, a fact:, txn: or chk: ID"))
+            out.append(P(2, f"claim {i}: a data claim needs raw evidence, a fact:, page:, txn: or chk: ID"))
         if t == "knowledge" and "ref" not in kinds:
             out.append(P(2, f"claim {i}: a knowledge claim needs a reference sentence (ref:...#sN from t4_lookup)"))
         if t == "derived" and not kinds & DERIVED_PREFIXES:
@@ -202,7 +208,7 @@ def subject_index(ctx):
     if idx is None:
         idx = {"general"}
         if ctx.t1 is not None:
-            for col in ("counterparty", "entity"):
+            for col in ("counterparty", "entity", "sender"):
                 idx |= {norm_subject(v) for v in ctx.t1.distinct(col)}
             for r in ctx.t1.db.execute("select id, text from items"):
                 if r[0].startswith("bureau:"):
@@ -216,9 +222,63 @@ def subject_index(ctx):
     return idx
 
 
+def subject_suggestions(ctx, s, n=6):
+    """Values from the data that share a word with the rejected subject, as they appear in T1 (masked)."""
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", str(s or "").lower()) if w not in ("and", "the", "ltd", "limited", "bank", "insurance")]
+    if not words or ctx.t1 is None:
+        return []
+    out = []
+    for col in ("entity", "counterparty", "sender"):
+        for v in ctx.t1.distinct(col):
+            if v and any(w in str(v).lower() for w in words) and v not in out:
+                out.append(v)
+            if len(out) >= n:
+                return out
+    return out
+
+
 def c_subject(ctx, f):
     s = f.get("subject")
     if s and norm_subject(s) not in subject_index(ctx):
-        return [P(9, f"subject {s!r} is not a value in the user's data: copy a counterparty or entity from T1, a bureau: account ID, "
-                     "or a vehicle number; use 'general' when there is none")]
+        sug = subject_suggestions(ctx, s)
+        tail = (f" Values in the data that match: {', '.join(map(str, sug))}." if sug else "")
+        return [P(9, f"subject {s!r} is not a value in the user's data: copy one counterparty, entity or sender from a T1 result, "
+                     f"a bureau: account ID, or a vehicle number; one subject per finding.{tail} Use 'general' only for a finding "
+                     "about the whole picture.")]
+    return []
+
+
+def c_card(ctx, f):
+    """Check 10: a finding is a card a person can act on: a kind, and numbered steps unless it is only a question."""
+    out = []
+    kind = (f.get("kind") or "").strip()
+    if kind not in KINDS + OPPORTUNITY_KINDS:
+        out.append(P(10, f"kind must be one of {', '.join(KINDS + OPPORTUNITY_KINDS)}"))
+    act = f.get("action") or {}
+    text = act.get("text") if isinstance(act, dict) else str(act)
+    if kind != "question" and not str(text or "").strip():
+        out.append(P(10, "action is empty: give the numbered steps (1. ... 2. ...). Only a kind 'question' finding may have no action; "
+                         "then put the question in questions."))
+    if kind == "question" and not (f.get("questions") or str(text or "").strip()):
+        out.append(P(10, "a question finding needs the question in questions"))
+    return out
+
+
+def _norm_title(t):
+    return re.sub(r"[^a-z0-9]", "", str(t or "").lower())
+
+
+def c_duplicate(ctx, f, key):
+    """Check 11: one issue is one finding. Same key and same title, or same key and kind on a named subject, is a repeat."""
+    for r in ctx.rows("findings.jsonl"):
+        if r.get("status") == "removed" or r.get("insight_key") != key:
+            continue
+        if r.get("finding_id") in (f.get("related") or []):
+            continue   # an explicit follow-up (an auditor's fix) names the finding it replaces
+        same_title = _norm_title(r.get("title")) == _norm_title(f.get("title"))
+        same_kind = (r.get("kind") or "") == (f.get("kind") or "") and norm_subject(f.get("subject")) != "general"
+        if same_title or same_kind:
+            return [P(11, f"this repeats {r.get('finding_id')} ({r.get('title')!r}, same area and subject). One issue is one finding: "
+                          "do not propose it again. If you have a different issue, give it its own title and subject; if an auditor "
+                          "asked for a fix, list the old finding in related.")]
     return []

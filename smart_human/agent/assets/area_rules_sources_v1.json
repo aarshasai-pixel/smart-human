@@ -1,26 +1,390 @@
 {
  "version": "area_rules_sources_v1",
- "date": "2026-12-21",
+ "date": "2026-12-23",
  "status": "proposed by Claude 21 Dec 2026; Anvesh to check",
- "note": "Bureau, app and document items. Rows are matched in order; the first match wins. record.* reads the bureau tradeline (or the app/doc record).",
+ "note": "Bureau, app and document items. Rows are matched in order; the first match wins. record.* reads the bureau tradeline (or the app/doc record). Document pages with no fact row: the sheet's document types (Rules tab steps 2 and 6, sheet_rule = rule number) come first; rules that need a label or account type (8-10, 15, 16) apply only to v3 facts (fact_rules).",
  "rows": [
-  {"source": "bureau", "match": {"msg_type": "score"}, "areas": ["report_error"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "overdue_or_dpd_or_bad_status": true}, "areas": ["credit_overdue", "report_error"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "type_contains": "credit card"}, "areas": ["credit_cards"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "type_contains": "gold"}, "areas": ["gold_loan"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "type_contains_any": ["bnpl", "pay later", "consumer"], "open": true}, "areas": ["paylater_shopping"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "open": true, "outstanding_gt": 0}, "areas": ["due_soon", "costly_loan"]},
-  {"source": "bureau", "match": {"msg_type": "tradeline", "closed": true}, "areas": ["report_error"]},
-  {"source": "bureau", "match": {"msg_type": "enquiry"}, "areas": ["loan_applications"]},
-  {"source": "app", "match": {"msg_type": "bill", "overdue_gt": 0}, "areas": ["credit_overdue", "due_soon"]},
-  {"source": "app", "match": {"msg_type": "bill"}, "areas": ["due_soon"]},
-  {"source": "app", "match": {"msg_type": "subscription"}, "areas": ["mandates_subscriptions"]},
-  {"source": "doc", "match": {"doc_type": "card_statement"}, "areas": ["credit_cards"]},
-  {"source": "doc", "match": {"doc_type_any": ["loan_document", "sanction_letter", "key_fact_statement", "loan_agreement"]}, "areas": ["costly_loan", "due_soon"]},
-  {"source": "doc", "match": {"doc_type_any": ["noc", "no_dues_certificate", "closure_letter", "settlement_letter"]}, "areas": ["report_error", "credit_overdue"]},
-  {"source": "doc", "match": {"doc_type": "insurance_policy"}, "areas": ["insurance"]},
-  {"source": "doc", "match": {"doc_type": "payslip"}, "areas": ["income", "employer_contributions"]},
-  {"source": "doc", "match": {"doc_type": "tax_form"}, "areas": ["govt_tax"]},
-  {"source": "doc", "match": {"doc_type": "bank_statement"}, "areas": ["noise"], "how": "source_document"}
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "score"
+   },
+   "areas": [
+    "credit_score"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "overdue_or_dpd_or_bad_status": true
+   },
+   "areas": [
+    "credit_overdue",
+    "report_error"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "type_contains": "credit card"
+   },
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "type_contains": "gold"
+   },
+   "areas": [
+    "gold_loan"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "type_contains_any": [
+     "bnpl",
+     "pay later",
+     "consumer"
+    ],
+    "open": true
+   },
+   "areas": [
+    "paylater_shopping"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "open": true,
+    "outstanding_gt": 0
+   },
+   "areas": [
+    "due_soon",
+    "costly_loan"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "tradeline",
+    "closed": true
+   },
+   "areas": [
+    "report_error"
+   ]
+  },
+  {
+   "source": "bureau",
+   "match": {
+    "msg_type": "enquiry"
+   },
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "source": "app",
+   "match": {
+    "msg_type": "bill",
+    "overdue_gt": 0
+   },
+   "areas": [
+    "credit_overdue",
+    "due_soon"
+   ]
+  },
+  {
+   "source": "app",
+   "match": {
+    "msg_type": "bill"
+   },
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "source": "app",
+   "match": {
+    "msg_type": "subscription"
+   },
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "payslip"
+    ]
+   },
+   "areas": [
+    "income",
+    "employer_contributions"
+   ],
+   "sheet_rule": 5,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "mf_statement"
+    ]
+   },
+   "areas": [
+    "savings"
+   ],
+   "sheet_rule": 6,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "broker_contract_note",
+     "broker_ledger"
+    ]
+   },
+   "areas": [
+    "trading_platforms"
+   ],
+   "sheet_rule": 7,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "credit_report"
+    ]
+   },
+   "areas": [
+    "report_error"
+   ],
+   "sheet_rule": 11,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "tax_order_or_appeal"
+    ]
+   },
+   "areas": [
+    "complaints_disputes"
+   ],
+   "sheet_rule": 12,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "meeting_notice_or_annual_report"
+    ]
+   },
+   "areas": [
+    "noise"
+   ],
+   "sheet_rule": 13,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "id_document",
+     "not_money"
+    ]
+   },
+   "areas": [
+    "noise"
+   ],
+   "sheet_rule": 14,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "sanction_letter"
+    ]
+   },
+   "areas": [
+    "loan_applications"
+   ],
+   "sheet_rule": 272,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "loan_agreement",
+     "kfs"
+    ]
+   },
+   "areas": [
+    "costly_loan"
+   ],
+   "sheet_rule": 273,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "insurance_policy",
+     "premium_receipt"
+    ]
+   },
+   "areas": [
+    "insurance"
+   ],
+   "sheet_rule": 274,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "utility_bill"
+    ]
+   },
+   "areas": [
+    "utilities",
+    "due_soon"
+   ],
+   "sheet_rule": 275,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "tax_document"
+    ]
+   },
+   "areas": [
+    "govt_tax"
+   ],
+   "sheet_rule": 276,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "repayment_schedule",
+     "emi_receipt"
+    ]
+   },
+   "areas": [
+    "due_soon"
+   ],
+   "sheet_rule": 277,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "noc",
+     "closure_letter"
+    ]
+   },
+   "areas": [
+    "loan_changes"
+   ],
+   "sheet_rule": 278,
+   "how": "sheet_document_type"
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type": "card_statement"
+   },
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "loan_document",
+     "sanction_letter",
+     "key_fact_statement",
+     "loan_agreement"
+    ]
+   },
+   "areas": [
+    "costly_loan",
+    "due_soon"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type_any": [
+     "noc",
+     "no_dues_certificate",
+     "closure_letter",
+     "settlement_letter"
+    ]
+   },
+   "areas": [
+    "report_error",
+    "credit_overdue"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type": "insurance_policy"
+   },
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type": "payslip"
+   },
+   "areas": [
+    "income",
+    "employer_contributions"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type": "tax_form"
+   },
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "source": "doc",
+   "match": {
+    "doc_type": "bank_statement"
+   },
+   "areas": [
+    "noise"
+   ],
+   "how": "source_document"
+  }
  ]
 }

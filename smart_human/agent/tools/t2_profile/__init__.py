@@ -14,6 +14,9 @@ ROLES = ("investigator", "auditor", "writer")
 def _reader(ctx):
     r = ctx.t2
     if r is None:
+        if _page_text(ctx):
+            raise ToolError("page_only", "this run has a profile page but no structured profile: read it with "
+                            "t2_profile_page(section=<heading or number>); t2_outline, t2_section and t2_fact are not available")
         raise ToolError("no_profile", "no usable profile for this run (see missing_sources); use T1 for raw data")
     end = (r.meta.get("built_at") or "")[:10]
     if ctx.run.data_cutoff and end and end > ctx.run.data_cutoff:
@@ -86,6 +89,7 @@ def current_state(ctx, args):
 
 
 PAGE_BUDGET = 40 * 1024
+PAGE_SECTION_BUDGET = 12_000
 
 
 def _page_text(ctx):
@@ -120,49 +124,107 @@ def cut_page(text, budget=PAGE_BUDGET):
     if title is not None or cur:
         parts.append((title, cur))
     truncated = []
+    keep = 41
     def size(ps):
         return len("\n".join("\n".join(ls) for _, ls in ps).encode("utf-8"))
+    def body_lines(ls):
+        if ls and "lines cut:" in ls[-1]:
+            return ls[:-1]
+        return ls
     while size(parts) > budget:
-        ranked = sorted(((len(ls), i) for i, (t, ls) in enumerate(parts)
-                         if t and "Known limits" not in (t or "") and len(ls) > 41), reverse=True)
+        # A cut section is `keep` lines plus the cut note. Recutting at the same keep never shrinks it.
+        ranked = sorted(((len(body_lines(ls)), i) for i, (t, ls) in enumerate(parts)
+                         if t and "Known limits" not in (t or "") and len(body_lines(ls)) > keep), reverse=True)
         if not ranked:
-            break
+            if keep <= 2:
+                break
+            keep = max(2, keep // 2)
+            continue
         _, i = ranked[0]
         t, ls = parts[i]
-        cut = len(ls) - 41
-        parts[i] = (t, ls[:41] + [f"… ({cut} lines cut: use t2_section)"])
-        truncated.append(t)
+        ls = body_lines(ls)
+        cut = len(ls) - keep
+        parts[i] = (t, ls[:keep] + [f"… ({cut} lines cut: use t2_profile_page)"])
+        if t not in truncated:
+            truncated.append(t)
     return "\n".join("\n".join(ls) for _, ls in parts), truncated
+
+
+def section_key(title):
+    """The citable key of a ## section: its number ('5', '4b') when the heading starts with one, else a slug of the title."""
+    import re as _re
+    t = str(title or "").strip().lstrip("#").strip()
+    first = t.split(" ", 1)[0].rstrip(".").lower()
+    if _re.fullmatch(r"\d+[a-z]?", first):
+        return first
+    return _re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "page"
+
+
+def page_sections(text):
+    """[(key, title, lines)] of the page's ## sections, in order. Line 1 is the heading line. Text before the first ##
+    is the section 'top'."""
+    out, cur, title = [], [], None
+    for line in (text or "").splitlines():
+        if line.startswith("## "):
+            if title is not None or cur:
+                out.append((section_key(title) if title else "top", title or "top", cur))
+            title, cur = line[3:].strip(), [line]
+        else:
+            cur.append(line)
+    if title is not None or cur:
+        out.append((section_key(title) if title else "top", title or "top", cur))
+    return out
+
+
+def find_section(text, want):
+    want = str(want or "").strip().lstrip("#").strip().lower()
+    for key, title, lines in page_sections(text):
+        if want in (key, title.lower()) or title.lower().startswith(want) or title.split(" ", 1)[0].rstrip(".").lower() == want:
+            return key, title, lines
+    return None
+
+
+def numbered(key, lines, start=1):
+    """Each line prefixed with its citable number: 'L12| text'. Cite a line as page:<key>#L12."""
+    return "\n".join(f"L{i}| {l}" for i, l in enumerate(lines, start) if l.strip() or i == start)
+
+
+def page_line(ctx, key, n):
+    text = _page_text(ctx)
+    hit = find_section(text, key) if text else None
+    if not hit or n < 1 or n > len(hit[2]):
+        return None
+    return hit[2][n - 1]
+
+
+CITE_NOTE = ("Cite a line as page:<key>#L<n> (the number before the bar). A page line is the profile's reading of the data: "
+             "confirm amounts and dates in the raw items when you can, and cite those too.")
 
 
 def profile_page(ctx, args):
     text = _page_text(ctx)
     if not text:
         raise ToolError("no_profile_page", "this run has no n9/profile_v1.1.md; use t2_outline and t2_section")
-    section = (args.get("section") or "").strip()
+    section = (args.get("section") or "").strip().lstrip("#").strip()
     if not section:
         body, truncated = cut_page(text)
-        return dict(page=body, truncated=truncated, query_id=ctx.counter.next("q"))
-    want = section.lower()
-    blocks, cur, title = [], [], None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            if title is not None:
-                blocks.append((title, cur))
-            title, cur = line[3:].strip(), [line]
-        elif title is not None:
-            cur.append(line)
-    if title is not None:
-        blocks.append((title, cur))
-    hit = None
-    for t, ls in blocks:
-        num = t.split(" ", 1)[0]
-        if want == t.lower() or want == num.lower() or t.lower().startswith(want):
-            hit = (t, ls)
-            break
+        return dict(page=body, truncated=truncated, sections=[dict(key=k, title=t, lines=len(ls)) for k, t, ls in page_sections(text)],
+                    note="open a section with section=<key> to get numbered, citable lines", query_id=ctx.counter.next("q"))
+    hit = find_section(text, section)
     if not hit:
-        raise ToolError("not_found", f"no profile page section {section!r}")
-    return dict(section=hit[0], page="\n".join(hit[1]), query_id=ctx.counter.next("q"))
+        raise ToolError("not_found", f"no profile page section {section!r}; keys: "
+                        + ", ".join(k for k, _, _ in page_sections(text))[:400])
+    key, title, lines = hit
+    body = numbered(key, lines)
+    offset = max(0, int(args.get("offset") or 0))
+    chunk = body[offset:offset + PAGE_SECTION_BUDGET]
+    nxt = offset + len(chunk)
+    out = dict(section=title, key=key, page=chunk, total_chars=len(body), offset=offset,
+               next_offset=str(nxt) if nxt < len(body) else "", cite_as=f"page:{key}#L<n>", note=CITE_NOTE,
+               query_id=ctx.counter.next("q"))
+    if nxt < len(body):
+        out["note"] = "section cut: call again with the same section and offset=next_offset. " + CITE_NOTE
+    return out
 
 
 def register(reg):
@@ -183,5 +245,7 @@ def register(reg):
     reg.tool("t2_current_state", "What is true right now (account statuses, loans just closed, life changes, already said, data warnings), "
              "each line with source and as-of. Every finding must respect it.", schema({}), roles=ROLES)(current_state)
     reg.tool("t2_profile_page", "The rendered profile page (n9/profile_v1.1.md), whole or one ## section by number or title. "
-             "Cite profile values as fact: IDs from t2_fact, not from the page.",
-             schema(dict(section=S("section number or title, e.g. '9 Income' or '9'")), []), roles=ROLES)(profile_page)
+             "A section comes with numbered lines; cite a line as page:<key>#L<n>. A long section pages: follow next_offset. "
+             "When a structured profile exists, prefer fact: IDs from t2_fact.",
+             schema(dict(section=S("section number or title, e.g. '9 Income' or '9'"),
+                         offset=I("character offset from a previous next_offset; default 0")), []), roles=ROLES)(profile_page)

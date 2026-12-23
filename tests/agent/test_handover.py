@@ -12,7 +12,7 @@ from tests.agent.conftest import call
 from tests.agent.test_service import USER, built, post  # noqa: F401  (built is a pytest fixture)
 from tests.agent.test_t4 import ref_ctx
 
-EXAMPLE = dict(area="bank_bounces", subject="Example Bank", kind="overdue", person="holder", depth="D2",
+EXAMPLE = dict(area="bank_bounces", subject="Example Bank", kind="fix", person="holder", depth="D2",
                title="Your loan EMI has bounced in each of the last three months",
                claims=[dict(text="The ₹4,350 EMI bounced in June, July and August.", type="derived",
                             support=["count:7", "sms:ab12cd34ef56"], as_of="2026-08-06", strength="is"),
@@ -37,7 +37,8 @@ def test_prompt_renders_our_tool_names():
     calcs = set(CALCS)
     skip = {"has_signal", "partial", "unmapped", "total_matched", "msg_type", "sender_type", "area", "entity",
             "counterparty", "query_ids", "no_d4_reason", "no_opportunity_reason", "howto", "fact", "calc", "ref",
-            "count", "chk", "txn", "nothing_found", "not_enough_data", "expert_questions", "money_at_stake"}
+            "count", "chk", "txn", "nothing_found", "not_enough_data", "expert_questions", "money_at_stake",
+            "page_only", "finding_ids", "must_read", "sources", "next_offset", "use_existing", "as_of"}
     for n in names:
         if n in skip or n.startswith("phase"):
             continue
@@ -50,6 +51,7 @@ def test_brief_sizes_and_group(ctx):
     slim = {k: brief[k] for k in ("run_context", "area_map", "checker_findings")}
     assert len(json.dumps(slim, default=str).encode()) < 24 * 1024
     assert len(json.dumps(brief, default=str).encode()) < 64 * 1024
+    assert brief.get("must_read")
     cred = call(ctx, "insight_investigator_brief", group="credit")
     areas = {e["area"] for e in cred["area_map"]["areas"]}
     assert "unmapped" in areas
@@ -151,24 +153,50 @@ def test_cost_limit_stops_loop(make_ctx):
     assert res.stopped == "limit:cost"
 
 
+def _read_some(ctx, area):
+    """Read three of the area's items in full and dismiss them: what nothing_found now asks for."""
+    found = call(ctx, "t1_search", area=area, limit=3)["items"]
+    if found:
+        call(ctx, "t1_get", ids=[i["id"] for i in found])
+    return [dict(id=i["id"], reason="informational") for i in found]
+
+
 def test_weak_check_and_finish(ctx):
     bad = call(ctx, "t1_search", text_any=["unrelated-word-xyz"], limit=5)
     r = call(ctx, "record_coverage", area="govt_tax", status="nothing_found", query_ids=[bad["query_id"]])
     assert r["error"] == "weak_check"
     good = call(ctx, "t1_facets", area="govt_tax", by="msg_type")
-    ok = call(ctx, "record_coverage", area="govt_tax", status="nothing_found", query_ids=[good["query_id"]])
+    refused = call(ctx, "record_coverage", area="govt_tax", status="not_enough_data")
+    assert refused["error"] == "bad_input"
+    unread = call(ctx, "record_coverage", area="govt_tax", status="nothing_found", query_ids=[good["query_id"]])
+    assert unread["error"] == "not_read" and "t1_get" in unread["reason"]          # closed without reading anything
+    ok = call(ctx, "record_coverage", area="govt_tax", status="nothing_found", query_ids=[good["query_id"]],
+              dismissed=_read_some(ctx, "govt_tax"))
     assert ok.get("recorded") is True
     fin = call(ctx, "insight_finish")
     assert fin.get("finish_status") == "rejected" or fin.get("status") == "rejected" or (
         isinstance(fin.get("status"), dict) and fin.get("finish_status") == "rejected")
+    assert fin.get("findings") == len(ctx.rows("findings.jsonl"))
     # cover remaining has_signal areas and run phase 4 calcs
     am = ctx.get("area_map.json")
     for e in am["areas"]:
         if e.get("status") == "has_signal" or e.get("has_signal"):
             fac = call(ctx, "t1_facets", area=e["area"], by="msg_type")
-            call(ctx, "record_coverage", area=e["area"], status="nothing_found", query_ids=[fac["query_id"]])
+            call(ctx, "record_coverage", area=e["area"], status="nothing_found", query_ids=[fac["query_id"]],
+                 dismissed=_read_some(ctx, e["area"]))
+    failed = call(ctx, "t3_calc", name="loan_flow", inputs=json.dumps({"filter": {"is_lender": True}}))
+    assert failed.get("error") == "bad_input"
+    fin_failed = call(ctx, "insight_finish", no_d4_reason="fixture has no D4", no_opportunity_reason="fixture")
+    assert "phase 4" in " ".join((fin_failed.get("gates_failed") or []))
+    empty = call(ctx, "record_coverage", area="govt_tax", status="findings")
+    assert empty.get("error") == "missing_input"
     call(ctx, "t3_calc", name="loan_flow", inputs=json.dumps({"from": "2026-09", "to": "2026-09"}))
     call(ctx, "t3_calc", name="cash_calendar", inputs=json.dumps({"month": "2026-10"}))
+    call(ctx, "t1_search", sources=["bureau"], limit=5)
+    page = call(ctx, "t2_profile_page")
+    for heading in page.get("truncated") or []:
+        opened = call(ctx, "t2_profile_page", section=heading)
+        assert not opened.get("error"), opened
     fin = call(ctx, "insight_finish", no_d4_reason="fixture has no D4", no_opportunity_reason="fixture")
     assert fin.get("finish_status") == "finished" or fin.get("status") == "finished" or (
         isinstance(fin.get("status"), dict) and fin.get("finish_status") == "finished")
@@ -207,6 +235,7 @@ def test_worker_start_and_resume(built, tmp_path):
     cfg, cid = built
     cfg.extra["tasks"] = []
     cfg.extra["review_requests"] = []
+    cfg.extra["investigator_mode"] = "single"     # this test drives the one-conversation transcript
     svc = Service(cfg, allowed_users={USER}, llm=MockProvider({}))
     out = post(svc, "insight_investigate_start")
     assert out["job"] == "queued" and cfg.extra["tasks"]

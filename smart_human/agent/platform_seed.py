@@ -36,14 +36,15 @@ PUBLISHED_SPEC = os.path.join(REPO, "clients", "js", "openapi.json")
 PROFILE_EXPLAINER = (
     "You explain to a reviewer what one user's financial profile says right now. Call t2_profile_page first: it returns "
     "the rendered profile page. Then read exact values with t2_fact, and what changed with t2_changes. Cite profile values "
-    "as fact: IDs from t2_fact, not from the page. State only what the tool results say, with "
+    "as fact: IDs from t2_fact; when the run has only the page (no structured profile), cite page lines as page:<key>#L<n>. State only what the tool results say, with "
     "their as-of dates; every number you write must come from a tool result. A section marked not_built is not modelled "
     "(say so; it does not mean there is nothing). Do not give advice and do not guess. Answer in short plain sentences: "
     "what is known, how fresh it is, and what is missing.")
 
 INVESTIGATOR_SCOPE = (
     "\n\nOn this platform: your step params name one area (area) for ad-hoc deep work. Start with insight_area_brief "
-    "for it and work only on that area. Cite profile values as fact: IDs from t2_fact, not from the page. "
+    "for it and work only on that area. Cite profile values as fact: IDs from t2_fact; on a page-only run, cite "
+    "profile lines as page:<key>#L<n> from t2_profile_page(section). Read items in full with t1_get before you judge them. "
     "Return findings only through t6_propose_finding, and end the area with record_coverage.")
 COVERAGE_SCOPE = (
     "\n\nOn this platform: the insight_coverage result you are shown lists the areas that are missing or weak. Work only on "

@@ -8,7 +8,7 @@ from tests.agent.test_t4 import ref_ctx
 def house_tax(ctx, **over):
     bills = ids_of(ctx, text_any=["house id"])
     cnt = call(ctx, "t1_count", definition="house tax bills", text_any=["house id"])
-    f = dict(area="govt_tax", subject="Lucknow Nagar Nigam", kind="recurring_bill", person="holder", depth="D1",
+    f = dict(area="govt_tax", subject="Lucknow Nagar Nigam", kind="check", action="1. Open the latest house tax bill. 2. Pay it before the due date.", person="holder", depth="D1",
              title="House tax bills every month",
              claims=[dict(text="There were 12 house tax bills; the amount went from ₹5,008 to ₹5,354.", type="data",
                           support=[bills[0], bills[-1], cnt["count_id"]], as_of=ctx.run.data_cutoff)],
@@ -28,7 +28,21 @@ def test_accepts_and_stores(ctx):
     stored = ctx.rows("findings.jsonl")
     assert stored[-1]["finding_id"] == r["finding_id"] and stored[-1]["status"] == "proposed"
     assert "no deadline and no money at stake" in r["warnings"]
-    assert propose(ctx, house_tax(ctx))["status"] == "proposed"   # same key twice: both kept (dedupe merges later)
+    dup = propose(ctx, house_tax(ctx))                              # same key, kind and subject: one issue, one finding
+    assert dup["status"] == "rejected" and 11 in dup["checks_failed"] and r["finding_id"] in " ".join(dup["problems"])
+    fix = propose(ctx, house_tax(ctx, title="House tax went up", related=[r["finding_id"]]))
+    assert fix["status"] == "proposed", fix                         # a fix that lists the old finding is allowed
+
+
+def test_card_needs_kind_and_steps(ctx):
+    r = propose(ctx, house_tax(ctx, kind="recurring_bill"))
+    assert 10 in r["checks_failed"] and "kind must be one of" in r["problems"][0]
+    r = propose(ctx, house_tax(ctx, action=""))
+    assert 10 in r["checks_failed"] and "numbered steps" in " ".join(r["problems"])
+    r = propose(ctx, house_tax(ctx, kind="question", action=""))
+    assert 10 in r["checks_failed"]
+    ok = propose(ctx, house_tax(ctx, kind="question", action="", questions=["Is this house yours or a family member's?"]))
+    assert ok["status"] == "proposed", ok
 
 
 def test_number_not_in_sources(ctx):
@@ -37,6 +51,7 @@ def test_number_not_in_sources(ctx):
     r = propose(ctx, f)
     assert r["status"] == "rejected" and 3 in r["checks_failed"]
     assert "62,174" in r["problems"][0] and "t3_calc" in r["problems"][0]
+    assert r["findings"] == len(ctx.rows("findings.jsonl"))
 
 
 def test_ids_must_exist_and_match_type(ctx):
@@ -108,8 +123,9 @@ def test_knowledge_claim_needs_found_and_supported(make_ctx):
     r = call(ctx, "t4_lookup", question="What is the PMJJBY premium and cover?", kind="rule")
     ok = propose(ctx, _knowledge(ctx, r["ref_id"] + "#s1", "PMJJBY costs ₹436 a year for ₹2 lakh of cover."))
     assert ok["status"] == "proposed", ok
-    assert 5 in propose(ctx, _knowledge(ctx, r["ref_id"], "PMJJBY costs ₹436 a year."))["checks_failed"]   # whole lookup, no #sN
-    assert 3 in propose(ctx, _knowledge(ctx, r["ref_id"] + "#s1", "PMJJBY costs ₹199 a year."))["checks_failed"]
+    again = dict(related=[ok["finding_id"]])                       # not a duplicate of the first
+    assert 5 in propose(ctx, _knowledge(ctx, r["ref_id"], "PMJJBY costs ₹436 a year.") | again)["checks_failed"]   # whole lookup, no #sN
+    assert 3 in propose(ctx, _knowledge(ctx, r["ref_id"] + "#s1", "PMJJBY costs ₹199 a year.") | again)["checks_failed"]
 
 
 def test_knowledge_partly_is_rejected(make_ctx):

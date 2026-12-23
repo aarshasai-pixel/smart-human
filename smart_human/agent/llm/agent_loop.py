@@ -72,7 +72,16 @@ def _trim(msgs, cfg):
     for i, m in enumerate(msgs):
         if i in drop and removed < max(cut, n - start if start else cut):
             removed += len(json.dumps(m, ensure_ascii=False, default=str))
-            out.append(dict(role="tool", results=[dict(name="trimmed", result=dict(trimmed=True, note="older tool result removed"))]))
+            # Keep one stub per original result. Gemini rejects a turn whose functionResponse
+            # count does not match the functionCall count of the model turn before it.
+            stubs = []
+            for r in (m.get("results") or []):
+                stub = dict(name=(r.get("name") if isinstance(r, dict) else None) or "trimmed",
+                            result=dict(trimmed=True, note="older tool result removed"))
+                if isinstance(r, dict) and r.get("id"):
+                    stub["id"] = r["id"]
+                stubs.append(stub)
+            out.append(dict(role="tool", results=stubs or [dict(name="trimmed", result=dict(trimmed=True, note="older tool result removed"))]))
         else:
             out.append(m)
     return out
@@ -84,8 +93,10 @@ def status_line(ctx, role, calls_used, calls_left, usd_left):
     am = ctx.get("area_map.json") or {}
     cov = {r["area"] for r in ctx.rows("coverage.jsonl")}
     finds = {f.get("area") for f in ctx.rows("findings.jsonl")}
+    scope = ctx.state.get("_session_areas")   # a session works a set of areas; None means the whole map
     open_areas = [e["area"] for e in am.get("areas") or []
-                  if (e.get("status") == "has_signal" or e.get("has_signal")) and e["area"] not in cov and e["area"] not in finds]
+                  if (e.get("status") == "has_signal" or e.get("has_signal")) and e["area"] not in cov and e["area"] not in finds
+                  and (scope is None or e["area"] in scope)]
     last_close = ctx.state.get("_last_close_calls", 0)
     since = max(0, calls_used - last_close)
     nudges = ctx.assets.json("limits.toml").get("nudges") or {}
@@ -98,7 +109,10 @@ def status_line(ctx, role, calls_used, calls_left, usd_left):
     return line
 
 
-def run_agent(ctx, role, user_text, system=None, resume=None):
+def run_agent(ctx, role, user_text, system=None, resume=None, transcript_key="investigator_transcript.json", limits=None):
+    """transcript_key: where an investigator session's transcript is kept (one per session). limits: overrides for this
+    session (max_tool_calls, max_seconds, max_usd ...), merged over the role's limits."""
+    tkey = transcript_key
     cfg = roles(ctx).get(role)
     res = AgentResult(role=role)
     if cfg is None:
@@ -116,6 +130,10 @@ def run_agent(ctx, role, user_text, system=None, resume=None):
     allowed = list(cfg.get("tools", []))
     decl = ctx.tools.declarations(allowed) if allowed else None
     lim = dict(DEFAULT_LIMITS, **ctx.limits(role))
+    if limits:
+        lim.update({k: v for k, v in limits.items() if v is not None})
+        if "max_usd" in limits:
+            lim["max_cost_usd"] = limits["max_usd"]
     done_tool = cfg.get("done_tool") or ""
     msgs = list(resume) if resume else [dict(role="user", text=user_text)]
     t0 = time.time()
@@ -132,7 +150,7 @@ def run_agent(ctx, role, user_text, system=None, resume=None):
                 res.stopped = f"limit:{what}"
                 res.messages = msgs
                 if role == "investigator":
-                    ctx.put("investigator_transcript.json", dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
+                    ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
                 return res
         t1 = time.time()
         try:
@@ -143,7 +161,7 @@ def run_agent(ctx, role, user_text, system=None, resume=None):
             ctx.trace.event(tool=f"llm:{role}", error=res.stopped, duration=time.time() - t1)
             res.messages = msgs
             if role == "investigator":
-                ctx.put("investigator_transcript.json", dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
+                ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
             return res
         toks = sum(v for v in (r.usage or {}).values() if isinstance(v, (int, float)))
         res.tokens += toks
@@ -153,9 +171,25 @@ def run_agent(ctx, role, user_text, system=None, resume=None):
         if r.text:
             res.text = r.text
         if not r.calls:
+            # A text reply is not a finished investigation. Keep going until insight_finish succeeds or the continue budget is spent.
+            if role == "investigator" and not ctx.state.get("_finish_ok"):
+                n = int(ctx.state.get("_continue_rounds") or 0) + 1
+                max_r = int((ctx.assets.json("limits.toml").get("reprompts") or {}).get("coverage_gaps") or 1)
+                if n <= max_r and res.tool_calls < int(lim["max_tool_calls"]):
+                    ctx.state["_continue_rounds"] = n
+                    if r.text:
+                        msgs.append(dict(role="model", text=r.text, calls=[], raw=r.raw))
+                    msgs.append(dict(role="user", text=(
+                        "You stopped without a successful insight_finish. Continue the investigation: search every "
+                        "open area, propose supported findings, and call insight_finish again. Do not mark an area "
+                        "with items as not_enough_data.")))
+                    if role == "investigator":
+                        ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost,
+                                                                    tokens=res.tokens, stopped=None))
+                    continue
             res.stopped = "no_more_calls"
             if role == "investigator":
-                ctx.put("investigator_transcript.json", dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
+                ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped))
             break
         results, done = [], False
         for c in r.calls:
@@ -191,7 +225,7 @@ def run_agent(ctx, role, user_text, system=None, resume=None):
         if done:
             res.stopped = "done"
         if role == "investigator":
-            ctx.put("investigator_transcript.json", dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped or None))
+            ctx.put(tkey, dict(messages=msgs, tool_calls=res.tool_calls, cost=res.cost, tokens=res.tokens, stopped=res.stopped or None))
         if done:
             break
     res.messages = msgs

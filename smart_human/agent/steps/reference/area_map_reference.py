@@ -1,6 +1,7 @@
 """Reference implementation of area discovery's mapping step (W2-02), v1 on today's smart-human labels.
 Guide for the devs, not the build: the build reads every table from area_rules_v1.json."""
 # Draft area rules v1 on today's smart-human labels. Generic: no sender, lender or user named.
+# 23 Dec 2026 (area-rules sheet): food_delivery renamed everyday_spending; ordinary bank notices have no area (Decisions 1).
 NOISE_TYPES = {"otp", "wallet_topup", "order_update"}
 OFFER_TYPES = {"promo", "loan_offer", "card_offer"}
 # 1. message type decides the area (whatever the sender)
@@ -16,7 +17,7 @@ TYPE_AREA = {
 }
 # 2a. sender type + message type pairs that are more specific than either alone
 PAIR_AREA = {
- ("bank", "balance_alert"): ["bank_fees"], ("bank", "service_notice"): ["account_freeze"],
+ ("bank", "balance_alert"): ["bank_fees"], ("bank", "service_notice"): ["noise"],
  ("lender", "credit"): ["costly_loan"], ("lender", "debit"): ["due_soon"],
  ("wallet", "credit"): ["people_flows", "income", "business_income"], ("wallet", "other"): ["business_income", "people_flows"],
  ("lender", "other"): ["costly_loan"], ("lender", "promo"): ["costly_loan"], ("lender", "service_notice"): ["due_soon"], ("unknown", "service_notice"): ["due_soon"],
@@ -25,9 +26,9 @@ PAIR_AREA = {
 # 2b. sender type decides the area
 SENDER_AREA = {
  "telecom": ["telecom"], "utility": ["utilities"], "govt_tax": ["govt_tax"], "govt_fine": ["vehicle_legal"],
- "govt_id": ["bank_limits"], "govt_alert": ["scams_fraud"], "insurer": ["insurance"], "investment": ["savings"],
+ "govt_id": ["bank_limits"], "govt_alert": ["scams_fraud"], "insurer": ["insurance"], "investment": ["trading_platforms"],
  "bnpl": ["paylater_shopping"], "card": ["credit_cards"], "bureau": ["report_error", "loan_applications"],
- "merchant_food": ["food_delivery"], "merchant_quick_commerce": ["food_delivery"], "merchant_travel": ["travel_rent_lifestyle"],
+ "merchant_food": ["everyday_spending"], "merchant_quick_commerce": ["everyday_spending"], "merchant_travel": ["travel_rent_lifestyle"],
  "merchant_subscription": ["mandates_subscriptions"], "merchant_rewards": ["rewards"], "person": ["people_flows"],
  "merchant_ecommerce": ["noise"], "merchant_fashion": ["noise"], "merchant_electronics": ["noise"], "merchant_auto": ["noise"],
  "logistics": ["noise"], "account_aggregator": ["noise"], "noise": ["noise"],
@@ -39,8 +40,8 @@ PAYEE_AREA = {
  ("credit", "person"): ["people_flows", "income", "business_income"], ("credit", "person_or_unknown_upi"): ["people_flows", "income", "business_income"],
  ("debit", "self_transfer"): ["noise"], ("credit", "self_transfer"): ["noise"],
  ("debit", "medical"): ["health"], ("debit", "fuel_transport"): ["travel_rent_lifestyle"], ("credit", "fuel_transport"): ["travel_rent_lifestyle"],
- ("debit", "telecom_utility"): ["utilities", "telecom"], ("debit", "restaurant_cafe"): ["food_delivery"],
- ("debit", "food_delivery"): ["food_delivery"], ("debit", "quick_commerce"): ["food_delivery"],
+ ("debit", "telecom_utility"): ["utilities", "telecom"], ("debit", "restaurant_cafe"): ["everyday_spending"],
+ ("debit", "food_delivery"): ["everyday_spending"], ("debit", "quick_commerce"): ["everyday_spending"],
  ("debit", "lender"): ["due_soon"], ("credit", "lender"): ["costly_loan"], ("debit", "goodscore"): ["mandates_subscriptions"],
  ("debit", "savings_investment"): ["savings"], ("debit", "wallet_topup"): ["noise"], ("credit", "cash"): ["income"],
  ("bnpl_spend", "quick_commerce"): ["paylater_shopping"], ("bnpl_spend", "telecom_utility"): ["paylater_shopping"],

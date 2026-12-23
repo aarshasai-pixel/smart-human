@@ -10,9 +10,17 @@ from smart_human.agent.core.lock import FileLock
 from smart_human.agent.llm.mock import MockProvider
 from smart_human.agent.orchestrator import run_user
 from smart_human.agent.run import main
-from tests.agent.conftest import HERE, config
+from tests.agent.conftest import HERE
+from tests.agent.conftest import config as base_config
 
 SCRIPT = os.path.join(HERE, "fixtures", "mock_investigator.json")
+
+
+def config(tmp_path, **kw):
+    """The scripted investigator is one conversation: run the single-session mode."""
+    cfg = base_config(tmp_path, **kw)
+    cfg.extra["investigator_mode"] = "single"
+    return cfg
 
 
 def test_end_to_end_mock(tmp_path, test01):
@@ -74,6 +82,6 @@ def test_gemini_privacy_guard(tmp_path, copy_user):
 
 def test_cli(tmp_path, test01, capsys):
     rc = main(["--user", "TEST01", "--source", f"facts_v1:{test01}", "--llm", "mock", "--script", SCRIPT, "--runs", str(tmp_path / "r"),
-               "--shared", str(tmp_path / "s"), "--memory", str(tmp_path / "m")])
+               "--shared", str(tmp_path / "s"), "--memory", str(tmp_path / "m"), "--investigator-mode", "single"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["findings"] == 2 and "prompts/auditor.md" in out["placeholders"]

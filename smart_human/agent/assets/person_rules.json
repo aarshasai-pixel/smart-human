@@ -1,7 +1,18 @@
 {
  "_why": "first version of 'who is this about' (step 3 spec not written): owner codes from N5 accounts; change through review",
  "version": "person_rules_v1",
- "owner_codes": {"SELF": "holder"},
- "family_code_prefixes": ["H"],
- "last4_patterns": ["(?:x{2,}|\\*{2,}|…|ending\\s*(?:with\\s*)?|a/c\\s*(?:no\\.?\\s*)?)(\\d{4})\\b"]
+ "owner_codes": {
+  "SELF": "holder"
+ },
+ "family_code_prefixes": [
+  "H"
+ ],
+ "last4_patterns": [
+  "(?:x{2,}|\\*{2,}|…|ending\\s*(?:with\\s*)?|a/c\\s*(?:no\\.?\\s*)?)(\\d{4})\\b"
+ ],
+ "holder_sources": [
+  "bureau",
+  "app"
+ ],
+ "_holder_sources_why": "the credit report is pulled for the holder and app data is the holder's own account: tagged holder unless a rule above says family"
 }

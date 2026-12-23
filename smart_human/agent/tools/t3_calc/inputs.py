@@ -82,7 +82,12 @@ def check_inputs(ctx, calc, args):
     spec = calc.inputs
     unknown = [k for k in args if k not in spec]
     if unknown:
-        raise Refuse("bad_input", f"{calc.name} takes {', '.join(spec) or 'no inputs'}; unknown: {', '.join(unknown)}")
+        hint = ""
+        if "filter" in unknown and "filter" not in spec:
+            hint = f"; {calc.name} reads the ledger itself and does not take a filter"
+        example = {k: ("YYYY-MM" if k in ("from", "to", "month") else "...") for k in spec}
+        raise Refuse("bad_input", f"{calc.name} takes {', '.join(spec) or 'no inputs'}; unknown: {', '.join(unknown)}{hint}. "
+                                  f"Example inputs: {example}")
     vals, rec = {}, {}
     for name, s in spec.items():
         kind = s["kind"] if isinstance(s, dict) else s

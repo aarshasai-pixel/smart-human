@@ -75,3 +75,12 @@ def test_one_row_per_lookup(it, areas, how):
     a, h, klass, tag = _rules().classify_item(it)
     assert a[:len(areas)] == areas or a == areas
     assert h == how
+
+
+def test_comma_outstanding_maps_open_housing_loan():
+    """Credit-report amounts often arrive as comma-grouped strings; they must still count as outstanding."""
+    it = dict(source="bureau", msg_type="tradeline", sender_type="credit_bureau",
+              record=dict(type="Housing Loan", status="Active", closed="no data", outstanding="1,23,456.00",
+                          overdue="0", max_dpd=0))
+    areas, how, klass, tag = _rules().classify_item(it)
+    assert "costly_loan" in areas and how == "source"

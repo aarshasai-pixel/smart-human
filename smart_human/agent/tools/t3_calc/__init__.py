@@ -13,6 +13,21 @@ from smart_human.agent.tools.t3_calc.inputs import check_inputs
 from smart_human.agent.tools.t3_calc.registry import CALCS, Refuse
 
 
+def _plain_keys(x):
+    """Gemini sometimes wraps object keys in extra quotes: '"filter"' -> 'filter'."""
+    if isinstance(x, dict):
+        out = {}
+        for k, v in x.items():
+            nk = str(k).strip()
+            if len(nk) >= 2 and nk[0] == nk[-1] and nk[0] in "\"'":
+                nk = nk[1:-1]
+            out[nk] = _plain_keys(v)
+        return out
+    if isinstance(x, list):
+        return [_plain_keys(v) for v in x]
+    return x
+
+
 def calc(ctx, args):
     name = args.get("name")
     c = CALCS.get(name)
@@ -28,6 +43,7 @@ def calc(ctx, args):
             raise ToolError("bad_input", f"inputs is not valid JSON: {e}")
     if not isinstance(inputs, dict):
         raise ToolError("bad_input", "inputs must be a JSON object")
+    inputs = _plain_keys(inputs)
     try:
         vals, rec = check_inputs(ctx, c, inputs)
         out = c.fn(ctx, vals)
@@ -65,11 +81,13 @@ def get(ctx, args):
 
 
 def register(reg):
-    reg.tool("t3_calc", "Compute a derived number (never do arithmetic yourself). Give the calculator name and its inputs: each number as "
-             "{value, source} citing the item that states it, or a ledger filter so code pulls every transaction itself. Returns a calc_id to cite.",
+    reg.tool("t3_calc", "Compute a derived number (never do arithmetic yourself). Call t3_calc_list and use that calculator's inputs exactly. "
+             "Cited numbers are {value, source}. A ledger filter is only for calculators whose inputs include filter. "
+             "loan_flow takes from and to; cash_calendar takes month. Returns a calc_id to cite.",
              schema(dict(name=S("calculator name, see t3_calc_list"),
-                         inputs=S('the inputs as a JSON object, e.g. {"balance": {"value": 2104.83, "source": "sms:U:000140"}, '
-                                  '"debit": {"value": 4597, "source": "sms:U:000141"}} or {"filter": {"direction": "debit", "is_lender": true, "from": "2026-09", "to": "2026-09"}}')),
+                         inputs=S('the inputs as a JSON object matching t3_calc_list, e.g. {"from": "2026-01", "to": "2026-12"} for loan_flow, '
+                                  '{"month": "2026-12"} for cash_calendar, {"balance": {"value": 2104.83, "source": "sms:U:000140"}, '
+                                  '"debit": {"value": 4597, "source": "sms:U:000141"}}, or {"filter": {"direction": "debit", "is_lender": true, "from": "2026-09", "to": "2026-09"}}')),
                     ["name", "inputs"]),
              roles=("investigator",))(calc)
     reg.tool("t3_calc_list", "Every calculator with its inputs, formula and assumptions.", schema({}), roles=("investigator",))(calc_list)

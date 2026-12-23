@@ -71,7 +71,10 @@ def test_no_profile(make_ctx, copy_user):
     os.remove(os.path.join(d, "n9", "profile_v1.1.json"))
     ctx = make_ctx(folder=d)
     assert any(m["reason"] == "page only" for m in ctx.run.missing_sources), "the page is still there"
-    assert call(ctx, "t2_outline").get("error")
+    outline = call(ctx, "t2_outline")
+    assert outline.get("error") == "page_only" and "t2_profile_page" in outline.get("reason", "")
+    brief = call(ctx, "insight_investigator_brief")
+    assert brief.get("profile_mode") == "page_only" and "t2_profile_page" in (brief.get("profile_how") or "")
     assert ctx.tools.call(ctx, "insight_load_profile", {}, role="investigator").get("page_only")
     os.remove(os.path.join(d, "n9", "profile_v1.1.md"))
     ctx = make_ctx(folder=d)

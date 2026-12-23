@@ -34,6 +34,13 @@ class DataSource:
     def events(self):
         return []
 
+    def facts(self):
+        """v3 pipeline facts for the ordered fact rules (steps/fact_rules.py): one dict per fact with fact_id, item_id,
+        label, fact_type, status, account_type, sender_type, document_type, company, fields, payee_type, payment_id,
+        in_ledger, ts, text. Empty when the source has no fact rows (older runs, stage tables): the area step then uses
+        the item lookups."""
+        return []
+
     def bureau(self):
         return {}
 

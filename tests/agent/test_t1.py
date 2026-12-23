@@ -44,3 +44,12 @@ def test_timeline(ctx, expected):
 
 def test_role_guard(ctx):
     assert call(ctx, "t6_propose_finding", _role="auditor", area="x")["error"] == "not_allowed"
+
+
+def test_unknown_filter_is_refused(ctx):
+    bad = call(ctx, "t1_search", source="bureau", limit=5)
+    assert bad["error"] == "bad_input" and "sources" in bad["reason"]
+    ok = call(ctx, "t1_search", sources=["bureau"], limit=5)
+    assert ok.get("error") is None and ok["total_matched"] >= 1
+    texts = " ".join(i.get("text") or "" for i in ok["items"])
+    assert "interest rate" in texts

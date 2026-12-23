@@ -1,0 +1,30 @@
+{
+ "_why": "How the investigator step splits a run into sessions (steps/s05_investigator.py). Tune from runs; every text here goes to the model.",
+ "version": "investigator_sessions_v1",
+ "status": "ready: Claude, 23 Dec 2026, after real-user runs that closed areas from snippets; review with the prompt",
+ "mode": "sessions",
+ "group_order": ["credit", "income", "work", "bills", "spend", "protection", "save", "legal"],
+ "limits": {
+  "group_tool_calls": 60,
+  "unmapped_tool_calls": 45,
+  "closing_tool_calls": 60,
+  "max_seconds_per_session": 420,
+  "max_profile_chars": 60000
+ },
+ "profile_always": ["persona", "headline", "known gaps"],
+ "profile_sections": {
+  "credit": ["loan", "card", "credit", "bounce", "notice", "lender", "obligation", "register", "enquir", "emi", "overdue"],
+  "income": ["income", "salary", "cash flow", "obligation", "occupation", "household"],
+  "work": ["occupation", "income", "identity"],
+  "bills": ["bill", "utilit", "tax", "telecom", "subscription", "statement"],
+  "spend": ["spend", "statement", "cash flow", "subscription", "after the window"],
+  "protection": ["protection", "insurance", "household", "identity"],
+  "save": ["saving", "protection", "accounts and balances", "cash flow", "deposit"],
+  "legal": ["vehicle", "legal", "identity", "open questions"],
+  "unmapped": ["sources and coverage", "open questions", "accounts and balances"],
+  "closing": ["credit picture", "obligation", "income", "cash flow", "protection", "open questions", "verified"]
+ },
+ "group_task": "Work only the areas in session.areas. Start from the profile sections above: list what they say about these areas (each loan, card, bill, policy, account, charge, due date, rate, gap), then check each point in the raw data and look for what the profile missed. For every area: facets, searches, then read the items that matter in full with t1_get. Propose each finding as soon as it is supported. Close an area with nothing worth saying only after reading at least 3 of its items in full (record_coverage dismissed). Then call the finish named in session.finish.",
+ "unmapped_task": "unmapped holds items no area rule placed (messages without labels). Facet it by sender and month, then search it for loans, EMIs, mandates, insurance, tax, KYC, fees, salary, rent and deposits. Read the money items in full with t1_get. Propose findings under the area each one belongs to (any area on the map). Close unmapped only after reading at least 3 of its items in full (record_coverage dismissed). Then call the finish named in session.finish.",
+ "closing_task": "The area sessions are done; their findings are listed above. Now do phases 2 to 4 across the whole picture: opportunities the user is leaving on the table (cheaper rate or plan, idle money next to costly debt, cover they have or lack, charges to stop or reverse, entitlements), what links the findings (what funds what, a shared cause), and the overall story and plan as D4 findings with every number from a calculator. Run loan_flow and cash_calendar. Do not repeat a finding that is already listed. Close any area still open. Then call insight_finish() with no scope."
+}

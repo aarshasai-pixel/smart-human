@@ -9,7 +9,7 @@ import re
 import threading
 
 RAW_PREFIXES = ("sms", "email", "doc", "bureau", "app")
-ALL_PREFIXES = RAW_PREFIXES + ("txn", "fact", "user", "calc", "count", "ref", "howto", "find", "chk", "q")
+ALL_PREFIXES = RAW_PREFIXES + ("txn", "fact", "page", "user", "calc", "count", "ref", "howto", "find", "chk", "q")
 
 
 def prefix(any_id):

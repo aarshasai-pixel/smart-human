@@ -37,6 +37,14 @@ def _filters(args):
     return {k: args[k] for k in FILTER_KEYS if args.get(k) not in (None, "", [])}
 
 
+def _reject_unknown(args, extra):
+    unknown = [k for k in args if k not in FILTERS and k not in extra]
+    if not unknown:
+        return
+    hint = "; use sources, not source" if "source" in unknown else ""
+    raise ToolError("bad_input", f"unknown argument {unknown[0]!r}{hint}; filters: {', '.join(FILTER_KEYS)}")
+
+
 def _t1(ctx):
     if ctx.t1 is None:
         raise ToolError("not_ready", "the raw index is not built yet (run prep builds it)")
@@ -54,6 +62,7 @@ def _guard(fn):
 
 @_guard
 def facets(ctx, args):
+    _reject_unknown(args, {"by", "top"})
     by = args.get("by")
     if by not in FACET_BY:
         raise ToolError("bad_input", f"by must be one of {', '.join(FACET_BY)}")
@@ -70,6 +79,7 @@ def facets(ctx, args):
 
 @_guard
 def search(ctx, args):
+    _reject_unknown(args, {"sort", "limit", "cursor"})
     limit = max(1, min(int(args.get("limit") or 50), MAX_PAGE))
     offset = int(args.get("cursor") or 0)
     sort = args.get("sort") or "date_asc"
@@ -89,6 +99,7 @@ def search(ctx, args):
 
 
 def get(ctx, args):
+    _reject_unknown(args, {"ids"})
     want = list(args.get("ids") or [])
     if len(want) > MAX_GET:
         raise ToolError("too_many", f"get takes up to {MAX_GET} ids; got {len(want)}")
@@ -115,6 +126,7 @@ def _key(row, distinct_by, rx):
 
 @_guard
 def count(ctx, args):
+    _reject_unknown(args, {"definition", "distinct_by", "cursor"})
     definition = (args.get("definition") or "").strip()
     if not definition:
         raise ToolError("missing_input", "count needs a one-sentence definition of what is counted")
@@ -165,6 +177,7 @@ def _bucket(d, b):
 
 @_guard
 def timeline(ctx, args):
+    _reject_unknown(args, {"bucket"})
     b = args.get("bucket") or "month"
     if b not in ("day", "week", "month"):
         raise ToolError("bad_input", "bucket is day, week or month")

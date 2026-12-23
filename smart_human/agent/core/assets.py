@@ -173,6 +173,14 @@ def _v_areas(d, assets=None):
                 named.update(row.get("areas") or [])
             named.update(rules.get("generic_bill_area") or [])
             named.update(rules.get("word_only_areas") or [])
+            for row in rules.get("fact_rules") or []:
+                named.update(row.get("areas") or [])
+            try:
+                srcs = assets.json("area_rules_sources_v1.json")
+            except AssetError:
+                srcs = None
+            for row in (srcs or {}).get("rows") or []:
+                named.update(row.get("areas") or [])
             special = rules.get("special")
             if isinstance(special, list):
                 named.update(special)
@@ -190,6 +198,18 @@ def _v_rules(d, assets=None):
               "money_words", "word_guide", "unmapped_reasons"):
         if k not in d:
             out.append(f"missing section {k}")
+    seen = []
+    for row in d.get("fact_rules") or []:
+        no = row.get("no")
+        seen.append(no)
+        if row.get("outcome") not in ("areas", "none", "unknown_payee", "same_as_main", "words"):
+            out.append(f"fact rule {no}: unknown outcome {row.get('outcome')!r}")
+        if row.get("outcome") == "areas" and not row.get("areas"):
+            out.append(f"fact rule {no}: outcome areas with no area")
+        if not isinstance(row.get("match"), dict):
+            out.append(f"fact rule {no}: match must be an object")
+    if seen and seen != list(range(1, len(seen) + 1)):
+        out.append("fact_rules must be numbered 1..n in order")
     for key in ("fact_words", "money_words"):
         raw = d.get(key)
         if isinstance(raw, str) and raw:

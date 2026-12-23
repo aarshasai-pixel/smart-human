@@ -1,7 +1,7 @@
 {
- "version": "area_rules_v1",
- "date": "2026-12-20",
- "labels": "smart-human pipeline (phase2/labelled_messages.jsonl): entity_type, type, direction, counterparty_category",
+ "version": "area_rules_v1.1",
+ "date": "2026-12-23",
+ "labels": "v3 pipeline facts (n4/facts.jsonl, n6/facts.jsonl: event = label, fact_type, status, account_type, sender_type, document_type, fields; N7 category = payee type) go through fact_rules in order; older runs and items without facts use the lookups below with the crosswalk vocabulary",
  "areas": [
   "account_freeze",
   "bank_bounces",
@@ -30,13 +30,19 @@
   "govt_tax",
   "paylater_shopping",
   "savings",
-  "food_delivery",
+  "everyday_spending",
   "health",
   "education",
   "travel_rent_lifestyle",
   "rewards",
   "praise",
-  "synthesis"
+  "synthesis",
+  "refunds_failed_payments",
+  "recovery_legal",
+  "credit_score",
+  "loan_changes",
+  "govt_benefits",
+  "complaints_disputes"
  ],
  "special": [
   "noise",
@@ -134,7 +140,7 @@
    "sender_type": "bank",
    "msg_type": "service_notice",
    "areas": [
-    "account_freeze"
+    "noise"
    ]
   },
   {
@@ -306,21 +312,21 @@
    "direction": "debit",
    "payee_type": "restaurant_cafe",
    "areas": [
-    "food_delivery"
+    "everyday_spending"
    ]
   },
   {
    "direction": "debit",
    "payee_type": "food_delivery",
    "areas": [
-    "food_delivery"
+    "everyday_spending"
    ]
   },
   {
    "direction": "debit",
    "payee_type": "quick_commerce",
    "areas": [
-    "food_delivery"
+    "everyday_spending"
    ]
   },
   {
@@ -417,7 +423,7 @@
    "insurance"
   ],
   "investment": [
-   "savings"
+   "trading_platforms"
   ],
   "bnpl": [
    "paylater_shopping"
@@ -430,10 +436,10 @@
    "loan_applications"
   ],
   "merchant_food": [
-   "food_delivery"
+   "everyday_spending"
   ],
   "merchant_quick_commerce": [
-   "food_delivery"
+   "everyday_spending"
   ],
   "merchant_travel": [
    "travel_rent_lifestyle"
@@ -537,10 +543,7 @@
   "income": [
    "salary credited",
    "pension",
-   "stipend",
-   "pm kisan",
-   "pm-kisan",
-   "scholarship"
+   "stipend"
   ],
   "bank_fees": [
    "amb",
@@ -586,8 +589,6 @@
    "trading account"
   ],
   "rentals": [
-   "monthly rent",
-   "rent due",
    "furniture rental",
    "appliance rental",
    "monthly rental",
@@ -677,7 +678,7 @@
    "sukanya",
    "nps"
   ],
-  "food_delivery": [
+  "everyday_spending": [
    "order delivered",
    "delivery partner",
    "groceries",
@@ -711,7 +712,10 @@
    "petrol",
    "fastag",
    "toll plaza",
-   "gym"
+   "gym",
+   "house rent",
+   "monthly rent",
+   "rent due"
   ],
   "rewards": [
    "reward points",
@@ -730,6 +734,13 @@
    "margin call",
    "auction of",
    "pledged gold"
+  ],
+  "govt_benefits": [
+   "pm kisan",
+   "pm-kisan",
+   "scholarship",
+   "dbt",
+   "subsidy"
   ]
  },
  "word_only_areas": [
@@ -833,13 +844,8 @@
    "salary credited",
    "pension",
    "stipend",
-   "pm kisan",
-   "pm-kisan",
-   "scholarship",
    "salary",
-   "payroll",
-   "dbt",
-   "subsidy"
+   "payroll"
   ],
   "credit_cards": [
    "card statement",
@@ -856,8 +862,6 @@
    "interest charged"
   ],
   "rentals": [
-   "monthly rent",
-   "rent due",
    "furniture rental",
    "appliance rental",
    "monthly rental",
@@ -887,7 +891,7 @@
    "driving license",
    "vehicle number"
   ],
-  "food_delivery": [
+  "everyday_spending": [
    "order delivered",
    "delivery partner",
    "groceries",
@@ -1055,7 +1059,10 @@
    "rent agreement",
    "brokerage",
    "car rental",
-   "self drive"
+   "self drive",
+   "house rent",
+   "monthly rent",
+   "rent due"
   ],
   "education": [
    "school fee",
@@ -1092,10 +1099,5506 @@
    "water bill",
    "meter reading",
    "water supply"
+  ],
+  "govt_benefits": [
+   "pm kisan",
+   "pm-kisan",
+   "scholarship",
+   "dbt",
+   "subsidy",
+   "lpg subsidy"
   ]
  },
  "unmapped_reasons": {
   "money_no_payee": "a money message whose payee type is unknown (N7 gap)",
   "label_gap": "no label or word decides the area"
- }
+ },
+ "fact_rules": [
+  {
+   "no": 1,
+   "step": "1. Special messages",
+   "look_at": "Any message",
+   "condition": "suspected_scam = true",
+   "area_text": "scams_fraud",
+   "note": "Do not count the amounts as income or balance",
+   "status": "To review",
+   "match": {
+    "flag_true": [
+     "suspected_scam"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "scams_fraud"
+   ]
+  },
+  {
+   "no": 2,
+   "step": "1. Special messages",
+   "look_at": "NeSL message",
+   "condition": "Sender is nesl.co.in, and the message is about a default",
+   "area_text": "credit_overdue, recovery_legal",
+   "note": "NeSL records loan defaults that lenders report",
+   "status": "Approved",
+   "match": {
+    "sender_any": [
+     "nesl"
+    ],
+    "text_any": [
+     "default"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue",
+    "recovery_legal"
+   ]
+  },
+  {
+   "no": 3,
+   "step": "1. Special messages",
+   "look_at": "NeSL message",
+   "condition": "Says a debt information has been submitted, and does not mention a default",
+   "area_text": "report_error",
+   "note": "So the user can check the loan details are right. Based on one example, so check again when we see more",
+   "status": "To review",
+   "match": {
+    "sender_any": [
+     "nesl"
+    ],
+    "text_all": [
+     "debt information",
+     "submit"
+    ],
+    "text_none": [
+     "default"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "report_error"
+   ]
+  },
+  {
+   "no": 4,
+   "step": "1. Special messages",
+   "look_at": "NeSL message",
+   "condition": "Any other mail from nesl.co.in, such as a guide or quiz",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "sender_any": [
+     "nesl"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 5,
+   "step": "2. Document type",
+   "look_at": "payslip",
+   "condition": "",
+   "area_text": "income, employer_contributions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "payslip"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "income",
+    "employer_contributions"
+   ]
+  },
+  {
+   "no": 6,
+   "step": "2. Document type",
+   "look_at": "mf_statement",
+   "condition": "",
+   "area_text": "savings",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "document_type_in": [
+     "mf_statement"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 7,
+   "step": "2. Document type",
+   "look_at": "broker_contract_note, broker_ledger",
+   "condition": "",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "document_type_in": [
+     "broker_contract_note",
+     "broker_ledger"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 8,
+   "step": "2. Document type",
+   "look_at": "credit_report",
+   "condition": "amt_overdue is above 1",
+   "area_text": "report_error, credit_overdue",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "credit_report"
+    ],
+    "gt": {
+     "amt_overdue": 1
+    }
+   },
+   "outcome": "areas",
+   "areas": [
+    "report_error",
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 9,
+   "step": "2. Document type",
+   "look_at": "credit_report",
+   "condition": "Label is credit_enquiry",
+   "area_text": "loan_applications",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "credit_report"
+    ],
+    "label_in": [
+     "credit_enquiry"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 10,
+   "step": "2. Document type",
+   "look_at": "credit_report",
+   "condition": "Label is credit_report_summary",
+   "area_text": "credit_score",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "credit_report"
+    ],
+    "label_in": [
+     "credit_report_summary"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_score"
+   ]
+  },
+  {
+   "no": 11,
+   "step": "2. Document type",
+   "look_at": "credit_report",
+   "condition": "Anything else",
+   "area_text": "report_error",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "credit_report"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "report_error"
+   ]
+  },
+  {
+   "no": 12,
+   "step": "2. Document type",
+   "look_at": "tax_order_or_appeal",
+   "condition": "",
+   "area_text": "complaints_disputes",
+   "note": "New document type. Shyam, task 2",
+   "status": "Approved",
+   "match": {
+    "document_type_in": [
+     "tax_order_or_appeal"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "complaints_disputes"
+   ]
+  },
+  {
+   "no": 13,
+   "step": "2. Document type",
+   "look_at": "meeting_notice_or_annual_report",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "New document type. Shyam, task 2",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "meeting_notice_or_annual_report"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 14,
+   "step": "2. Document type",
+   "look_at": "id_document, not_money",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "id_document",
+     "not_money"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 15,
+   "step": "2. Document type",
+   "look_at": "interest_certificate",
+   "condition": "account_type = loan",
+   "area_text": "costly_loan",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "interest_certificate"
+    ],
+    "account_type_in": [
+     "loan"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 16,
+   "step": "2. Document type",
+   "look_at": "interest_certificate",
+   "condition": "account_type = bank_account or investment",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "interest_certificate"
+    ],
+    "account_type_in": [
+     "bank_account",
+     "investment"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 17,
+   "step": "3. Label with an extra check",
+   "look_at": "debit, credit",
+   "condition": "status = failed",
+   "area_text": "refunds_failed_payments",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "debit",
+     "credit"
+    ],
+    "status_in": [
+     "failed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "refunds_failed_payments"
+   ]
+  },
+  {
+   "no": 18,
+   "step": "3. Label with an extra check",
+   "look_at": "debit, credit, investment_trade",
+   "condition": "Payee type is digital gold",
+   "area_text": "savings",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "debit",
+     "credit",
+     "investment_trade"
+    ],
+    "payee_type_in": [
+     "digital gold"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 19,
+   "step": "3. Label with an extra check",
+   "look_at": "debit, credit",
+   "condition": "sender_type = investment",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "debit",
+     "credit"
+    ],
+    "sender_type_in": [
+     "investment"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 20,
+   "step": "3. Label with an extra check",
+   "look_at": "debit, credit",
+   "condition": "sender_type = telecom",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "debit",
+     "credit"
+    ],
+    "sender_type_in": [
+     "telecom"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 21,
+   "step": "3. Label with an extra check",
+   "look_at": "debit",
+   "condition": "status = scheduled, promised or due, and account_type = credit_card",
+   "area_text": "credit_cards, due_soon, and the payee's area",
+   "note": "Not paid yet, so do not count it as money spent",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "debit"
+    ],
+    "status_in": [
+     "scheduled",
+     "promised",
+     "due"
+    ],
+    "account_type_in": [
+     "credit_card"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards",
+    "due_soon"
+   ],
+   "plus_payee_area": true,
+   "not_spent": true
+  },
+  {
+   "no": 22,
+   "step": "3. Label with an extra check",
+   "look_at": "debit",
+   "condition": "status = scheduled, promised or due",
+   "area_text": "due_soon, and the payee's area",
+   "note": "Not paid yet, so do not count it as money spent",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "debit"
+    ],
+    "status_in": [
+     "scheduled",
+     "promised",
+     "due"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ],
+   "plus_payee_area": true,
+   "not_spent": true
+  },
+  {
+   "no": 23,
+   "step": "3. Label with an extra check",
+   "look_at": "debit",
+   "condition": "account_type = credit_card",
+   "area_text": "credit_cards, and the payee's area",
+   "note": "Add credit_cards even if the payee is unknown",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "debit"
+    ],
+    "account_type_in": [
+     "credit_card"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ],
+   "plus_payee_area": true
+  },
+  {
+   "no": 24,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "document_type = invoice, sender_type = payments, and no due_date",
+   "area_text": "No area on purpose",
+   "note": "A receipt from a payment app",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "document_type_in": [
+     "invoice"
+    ],
+    "sender_type_in": [
+     "payments",
+     "payment app",
+     "payments app"
+    ],
+    "has_none": [
+     "due_date"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 25,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "sender_type = investment",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "sender_type_in": [
+     "investment"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 26,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "amt_overdue is above 1, and account_type = loan",
+   "area_text": "credit_overdue",
+   "note": "Already overdue, so not a bill coming up",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "gt": {
+     "amt_overdue": 1
+    },
+    "account_type_in": [
+     "loan"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 27,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "amt_overdue is above 1, and account_type = credit_card",
+   "area_text": "credit_cards, credit_overdue",
+   "note": "Already overdue, so not a bill coming up",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "gt": {
+     "amt_overdue": 1
+    },
+    "account_type_in": [
+     "credit_card"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards",
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 28,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "Has policy_number or amt_premium",
+   "area_text": "insurance, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "has_any": [
+     "policy_number",
+     "amt_premium"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 29,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "Has loan_account_number or amt_emi, or account_type = loan",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "any_of": [
+     {
+      "has_any": [
+       "loan_account_number",
+       "amt_emi"
+      ]
+     },
+     {
+      "account_type_in": [
+       "loan"
+      ]
+     }
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 30,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "Has card_number or amt_minimum_due",
+   "area_text": "credit_cards, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "has_any": [
+     "card_number",
+     "amt_minimum_due"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 31,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "sender_type = telecom",
+   "area_text": "telecom, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "sender_type_in": [
+     "telecom"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 32,
+   "step": "3. Label with an extra check",
+   "look_at": "bill_due",
+   "condition": "Has consumer_number",
+   "area_text": "utilities, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ],
+    "has_any": [
+     "consumer_number"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 33,
+   "step": "3. Label with an extra check",
+   "look_at": "offer",
+   "condition": "Has card_number and a loan amount (amt_loan, amt_max_loan_amount, amt_offer_limit or amt_requested_amount)",
+   "area_text": "credit_cards",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "offer"
+    ],
+    "has_all": [
+     "card_number"
+    ],
+    "has_any": [
+     "amt_loan",
+     "amt_max_loan_amount",
+     "amt_offer_limit",
+     "amt_requested_amount"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 34,
+   "step": "3. Label with an extra check",
+   "look_at": "offer",
+   "condition": "Has a loan amount (same 4 fields)",
+   "area_text": "costly_loan",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "offer"
+    ],
+    "has_any": [
+     "amt_loan",
+     "amt_max_loan_amount",
+     "amt_offer_limit",
+     "amt_requested_amount"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 35,
+   "step": "3. Label with an extra check",
+   "look_at": "investment_trade",
+   "condition": "Company is a crypto exchange, such as CoinDCX",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "investment_trade"
+    ],
+    "sender_any": [
+     "coindcx",
+     "wazirx",
+     "coinswitch",
+     "zebpay",
+     "mudrex",
+     "bitbns",
+     "giottus",
+     "binance"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 36,
+   "step": "3. Label with an extra check",
+   "look_at": "investment_trade, balance",
+   "condition": "Has folio_number, scheme_name, amt_nav, units_quantity or units_balance",
+   "area_text": "savings",
+   "note": "Mutual funds and holdings",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "investment_trade",
+     "balance"
+    ],
+    "has_any": [
+     "folio_number",
+     "scheme_name",
+     "amt_nav",
+     "units_quantity",
+     "units_balance"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 37,
+   "step": "3. Label with an extra check",
+   "look_at": "balance",
+   "condition": "Has amt_portfolio_value or amt_invested_value",
+   "area_text": "savings",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "balance"
+    ],
+    "has_any": [
+     "amt_portfolio_value",
+     "amt_invested_value"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 38,
+   "step": "3. Label with an extra check",
+   "look_at": "balance",
+   "condition": "sender_type = investment",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "balance"
+    ],
+    "sender_type_in": [
+     "investment"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 39,
+   "step": "3. Label with an extra check",
+   "look_at": "balance",
+   "condition": "sender_type = lender or loan app company, and has amt_outstanding",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "balance"
+    ],
+    "sender_type_in": [
+     "lender",
+     "loan app company"
+    ],
+    "has_any": [
+     "amt_outstanding"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 40,
+   "step": "3. Label with an extra check",
+   "look_at": "statement_available",
+   "condition": "Has amt_ledger_balance",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "statement_available"
+    ],
+    "has_any": [
+     "amt_ledger_balance"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 41,
+   "step": "3. Label with an extra check",
+   "look_at": "other",
+   "condition": "Has order_id, and sender_type = merchant",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "other"
+    ],
+    "has_any": [
+     "order_id"
+    ],
+    "sender_type_in": [
+     "merchant"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 42,
+   "step": "3. Label with an extra check",
+   "look_at": "other",
+   "condition": "Has reward_points_balance or amt_reward_value",
+   "area_text": "rewards",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "other"
+    ],
+    "has_any": [
+     "reward_points_balance",
+     "amt_reward_value"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "rewards"
+   ]
+  },
+  {
+   "no": 43,
+   "step": "3. Label with an extra check",
+   "look_at": "charge_levied, charge_notice, low_balance, demand_on_existing_loan, overdue_collection",
+   "condition": "sender_type = investment",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "charge_levied",
+     "charge_notice",
+     "low_balance",
+     "demand_on_existing_loan",
+     "overdue_collection"
+    ],
+    "sender_type_in": [
+     "investment"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 44,
+   "step": "3. Label with an extra check",
+   "look_at": "overdue_collection",
+   "condition": "sender_type = telecom",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "overdue_collection"
+    ],
+    "sender_type_in": [
+     "telecom"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 45,
+   "step": "3. Label with an extra check",
+   "look_at": "payment_overdue",
+   "condition": "account_type = credit_card",
+   "area_text": "credit_cards, credit_overdue",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "payment_overdue"
+    ],
+    "account_type_in": [
+     "credit_card"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards",
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 46,
+   "step": "3. Label with an extra check",
+   "look_at": "compliance_notice",
+   "condition": "sender_type = government",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "compliance_notice"
+    ],
+    "sender_type_in": [
+     "government"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 47,
+   "step": "3. Label with an extra check",
+   "look_at": "compliance_notice",
+   "condition": "sender_type = bank",
+   "area_text": "bank_limits",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "compliance_notice"
+    ],
+    "sender_type_in": [
+     "bank"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_limits"
+   ]
+  },
+  {
+   "no": 48,
+   "step": "3. Label with an extra check",
+   "look_at": "account_opened",
+   "condition": "account_type = loan",
+   "area_text": "loan_applications",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_opened"
+    ],
+    "account_type_in": [
+     "loan"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 49,
+   "step": "3. Label with an extra check",
+   "look_at": "account_closed",
+   "condition": "account_type = loan",
+   "area_text": "loan_changes",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_closed"
+    ],
+    "account_type_in": [
+     "loan"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_changes"
+   ]
+  },
+  {
+   "no": 50,
+   "step": "3. Label with an extra check",
+   "look_at": "terms_stated, application_status, account_opened, consent",
+   "condition": "sender_type = insurance",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "terms_stated",
+     "application_status",
+     "account_opened",
+     "consent"
+    ],
+    "sender_type_in": [
+     "insurance"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 51,
+   "step": "3. Label with an extra check",
+   "look_at": "service_notice",
+   "condition": "sender_type = credit bureau",
+   "area_text": "loan_applications",
+   "note": "A lender checked the credit report",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "service_notice"
+    ],
+    "sender_type_in": [
+     "credit bureau"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 52,
+   "step": "3. Label with an extra check",
+   "look_at": "card_or_limit_change",
+   "condition": "account_type = bank_account",
+   "area_text": "bank_limits",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "card_or_limit_change"
+    ],
+    "account_type_in": [
+     "bank_account"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_limits"
+   ]
+  },
+  {
+   "no": 53,
+   "step": "3. Label with an extra check",
+   "look_at": "legal_notice",
+   "condition": "Has vehicle_number, or the text says challan",
+   "area_text": "vehicle_legal",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "legal_notice"
+    ],
+    "any_of": [
+     {
+      "has_any": [
+       "vehicle_number"
+      ]
+     },
+     {
+      "text_any": [
+       "challan"
+      ]
+     }
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "vehicle_legal"
+   ]
+  },
+  {
+   "no": 54,
+   "step": "3. Label with an extra check",
+   "look_at": "legal_notice",
+   "condition": "sender_type = government",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "legal_notice"
+    ],
+    "sender_type_in": [
+     "government"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 55,
+   "step": "3. Label with an extra check",
+   "look_at": "service_disconnection",
+   "condition": "sender_type = telecom",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "service_disconnection"
+    ],
+    "sender_type_in": [
+     "telecom"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 56,
+   "step": "3. Label with an extra check",
+   "look_at": "service_disconnection",
+   "condition": "sender_type = utility",
+   "area_text": "utilities",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "service_disconnection"
+    ],
+    "sender_type_in": [
+     "utility"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities"
+   ]
+  },
+  {
+   "no": 57,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = credit_update, and the text says checked, accessed, enquiry or generated",
+   "area_text": "loan_applications",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "credit_update"
+    ],
+    "text_any": [
+     "checked",
+     "accessed",
+     "enquiry",
+     "generated"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 58,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = credit_update",
+   "area_text": "credit_score",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "credit_update"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_score"
+   ]
+  },
+  {
+   "no": 59,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "Has complaint_number or service_request_id",
+   "area_text": "complaints_disputes",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "has_any": [
+     "complaint_number",
+     "service_request_id"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "complaints_disputes"
+   ]
+  },
+  {
+   "no": 60,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = bill",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "bill"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 61,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = mandate_update",
+   "area_text": "mandates_subscriptions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "mandate_update"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 62,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = application_update",
+   "area_text": "loan_applications",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "application_update"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 63,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = case_update",
+   "area_text": "complaints_disputes",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "case_update"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "complaints_disputes"
+   ]
+  },
+  {
+   "no": 64,
+   "step": "3. Label with an extra check",
+   "look_at": "No label",
+   "condition": "fact_type = hold_placed or hold_release",
+   "area_text": "account_freeze",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "label_none": true,
+    "fact_type_in": [
+     "hold_placed",
+     "hold_release",
+     "hold_released"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "account_freeze"
+   ]
+  },
+  {
+   "no": 65,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfers from people (unknown purpose)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfers from people (unknown purpose)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 66,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfers to people (unknown purpose)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfers to people (unknown purpose)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 67,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfers, payee name cut short (unknown purpose)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfers, payee name cut short (unknown purpose)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 68,
+   "step": "4. Payments, by payee type",
+   "look_at": "business receipts",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "business_income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "business receipts"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "business_income"
+   ]
+  },
+  {
+   "no": 69,
+   "step": "4. Payments, by payee type",
+   "look_at": "business receipts, vendor payments",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "business_income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "business receipts, vendor payments"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "business_income"
+   ]
+  },
+  {
+   "no": 70,
+   "step": "4. Payments, by payee type",
+   "look_at": "loan EMI (loan not identified)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "loan EMI (loan not identified)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 71,
+   "step": "4. Payments, by payee type",
+   "look_at": "personal loan EMI",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "personal loan EMI"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 72,
+   "step": "4. Payments, by payee type",
+   "look_at": "vehicle loan EMI",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "vehicle loan EMI"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 73,
+   "step": "4. Payments, by payee type",
+   "look_at": "short-term / app loan repayment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "due_soon, costly_loan",
+   "note": "App loans are often costly",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "short-term / app loan repayment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon",
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 74,
+   "step": "4. Payments, by payee type",
+   "look_at": "loan disbursal received",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "loan_applications, costly_loan",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "loan disbursal received"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications",
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 75,
+   "step": "4. Payments, by payee type",
+   "look_at": "loan fees and charges",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "loan fees and charges"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 76,
+   "step": "4. Payments, by payee type",
+   "look_at": "tax on charges",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "tax on charges"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 77,
+   "step": "4. Payments, by payee type",
+   "look_at": "bank charges (minimum balance, SMS, card)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "bank charges (minimum balance, SMS, card)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 78,
+   "step": "4. Payments, by payee type",
+   "look_at": "credit card bill payment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "credit_cards",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "credit card bill payment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 79,
+   "step": "4. Payments, by payee type",
+   "look_at": "returned / failed payment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "refunds_failed_payments",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "returned / failed payment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "refunds_failed_payments"
+   ]
+  },
+  {
+   "no": 80,
+   "step": "4. Payments, by payee type",
+   "look_at": "refunds and reversals",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "refunds_failed_payments",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "refunds and reversals"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "refunds_failed_payments"
+   ]
+  },
+  {
+   "no": 81,
+   "step": "4. Payments, by payee type",
+   "look_at": "stocks and broker",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "stocks and broker"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 82,
+   "step": "4. Payments, by payee type",
+   "look_at": "general shopping (online)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "general shopping (online)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 83,
+   "step": "4. Payments, by payee type",
+   "look_at": "groceries (kirana)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "groceries (kirana)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 84,
+   "step": "4. Payments, by payee type",
+   "look_at": "food delivery",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "food delivery"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 85,
+   "step": "4. Payments, by payee type",
+   "look_at": "dining out",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "dining out"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 86,
+   "step": "4. Payments, by payee type",
+   "look_at": "cafés and snacks",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "cafés and snacks"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 87,
+   "step": "4. Payments, by payee type",
+   "look_at": "mobile recharge or postpaid",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "mobile recharge or postpaid"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 88,
+   "step": "4. Payments, by payee type",
+   "look_at": "apps and software subscriptions",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "mandates_subscriptions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "apps and software subscriptions"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 89,
+   "step": "4. Payments, by payee type",
+   "look_at": "flights",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "flights"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 90,
+   "step": "4. Payments, by payee type",
+   "look_at": "travel packages",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "travel packages"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 91,
+   "step": "4. Payments, by payee type",
+   "look_at": "fuel",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "fuel"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 92,
+   "step": "4. Payments, by payee type",
+   "look_at": "vehicle service and repairs",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "vehicle service and repairs"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 93,
+   "step": "4. Payments, by payee type",
+   "look_at": "pharmacy",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "pharmacy"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 94,
+   "step": "4. Payments, by payee type",
+   "look_at": "diagnostics and labs",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "diagnostics and labs"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 95,
+   "step": "4. Payments, by payee type",
+   "look_at": "insurance premium (kind not stated)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "insurance premium (kind not stated)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 96,
+   "step": "4. Payments, by payee type",
+   "look_at": "GST paid (business)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "GST paid (business)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 97,
+   "step": "4. Payments, by payee type",
+   "look_at": "cash deposit",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "Source of the cash is not known",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "cash deposit"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 98,
+   "step": "4. Payments, by payee type",
+   "look_at": "own accounts",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "Moving own money is not spending or income",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "own accounts"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 99,
+   "step": "4. Payments, by payee type",
+   "look_at": "own account elsewhere (unconfirmed)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "Moving own money is not spending or income",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "own account elsewhere (unconfirmed)"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 100,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfer to own business",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfer to own business"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 101,
+   "step": "4. Payments, by payee type",
+   "look_at": "wallet top-up",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "wallet top-up"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 102,
+   "step": "4. Payments, by payee type",
+   "look_at": "account verification (penny drop)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "account verification (penny drop)"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 103,
+   "step": "4. Payments, by payee type",
+   "look_at": "unknown",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "unknown"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 104,
+   "step": "4. Payments, by payee type",
+   "look_at": "merchant payment (unknown what)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "A guess: it is a shop, but what was bought is not known",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "merchant payment (unknown what)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 105,
+   "step": "4. Payments, by payee type",
+   "look_at": "cheque payment (payee not stated)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "cheque payment (payee not stated)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 106,
+   "step": "4. Payments, by payee type",
+   "look_at": "bill payment (what was paid not known)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "bill payment (what was paid not known)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 107,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfer (payee not stated)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "transfer (payee not stated)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 108,
+   "step": "4. Payments, by payee type",
+   "look_at": "counted on the paired row",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Same area as the main payment",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "counted on the paired row"
+    ],
+    "payment": true
+   },
+   "outcome": "same_as_main"
+  },
+  {
+   "no": 109,
+   "step": "4. Payments, by payee type",
+   "look_at": "digital gold",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "digital gold"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 110,
+   "step": "4. Payments, by payee type",
+   "look_at": "business settlements (UPI merchant, POS)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "business_income",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "payee_type_in": [
+     "business settlements (UPI merchant, POS)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "business_income"
+   ]
+  },
+  {
+   "no": 111,
+   "step": "4. Payments, by payee type",
+   "look_at": "payout from a payment platform (purpose not stated)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "payout from a payment platform (purpose not stated)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 112,
+   "step": "4. Payments, by payee type",
+   "look_at": "groceries (online, quick commerce)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "groceries (online, quick commerce)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 113,
+   "step": "4. Payments, by payee type",
+   "look_at": "electricity",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "utilities",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "electricity"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities"
+   ]
+  },
+  {
+   "no": 114,
+   "step": "4. Payments, by payee type",
+   "look_at": "crypto",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "crypto"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 115,
+   "step": "4. Payments, by payee type",
+   "look_at": "home repairs and services",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "home repairs and services"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 116,
+   "step": "4. Payments, by payee type",
+   "look_at": "deposit (kind not stated)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "deposit (kind not stated)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 117,
+   "step": "4. Payments, by payee type",
+   "look_at": "tobacco and paan",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "tobacco and paan"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 118,
+   "step": "4. Payments, by payee type",
+   "look_at": "furniture and appliances",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "furniture and appliances"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 119,
+   "step": "4. Payments, by payee type",
+   "look_at": "cashback and rewards",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "cashback and rewards"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 120,
+   "step": "4. Payments, by payee type",
+   "look_at": "hospital",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "hospital"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 121,
+   "step": "4. Payments, by payee type",
+   "look_at": "personal care and salon",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "personal care and salon"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 122,
+   "step": "4. Payments, by payee type",
+   "look_at": "clothing and footwear",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "clothing and footwear"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 123,
+   "step": "4. Payments, by payee type",
+   "look_at": "jewellery (ornaments)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "jewellery (ornaments)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 124,
+   "step": "4. Payments, by payee type",
+   "look_at": "religious offerings and temple donations",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "religious offerings and temple donations"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 125,
+   "step": "4. Payments, by payee type",
+   "look_at": "overdue and penal charges",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "overdue and penal charges"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 126,
+   "step": "4. Payments, by payee type",
+   "look_at": "interest received",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "interest received"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 127,
+   "step": "4. Payments, by payee type",
+   "look_at": "loan recovery receipt",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "loan recovery receipt"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 128,
+   "step": "4. Payments, by payee type",
+   "look_at": "cab and auto",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "cab and auto"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 129,
+   "step": "4. Payments, by payee type",
+   "look_at": "insurance claims",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "insurance claims"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 130,
+   "step": "4. Payments, by payee type",
+   "look_at": "alcohol",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "alcohol"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 131,
+   "step": "4. Payments, by payee type",
+   "look_at": "kids' items",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "kids' items"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 132,
+   "step": "4. Payments, by payee type",
+   "look_at": "electronics",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "electronics"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 133,
+   "step": "4. Payments, by payee type",
+   "look_at": "rent",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "rent"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 134,
+   "step": "4. Payments, by payee type",
+   "look_at": "online courses",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "online courses"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 135,
+   "step": "4. Payments, by payee type",
+   "look_at": "government fees (passport, licence, registry)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "government fees (passport, licence, registry)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 136,
+   "step": "4. Payments, by payee type",
+   "look_at": "hotels and stays",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "hotels and stays"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 137,
+   "step": "4. Payments, by payee type",
+   "look_at": "public transport",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "public transport"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 138,
+   "step": "4. Payments, by payee type",
+   "look_at": "salary",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "salary"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 139,
+   "step": "4. Payments, by payee type",
+   "look_at": "failed-transaction charges",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "failed-transaction charges"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 140,
+   "step": "4. Payments, by payee type",
+   "look_at": "milk and dairy delivery",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "milk and dairy delivery"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 141,
+   "step": "4. Payments, by payee type",
+   "look_at": "society maintenance",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "Housing cost, same as house rent.",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "society maintenance"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 142,
+   "step": "4. Payments, by payee type",
+   "look_at": "water",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "utilities",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "water"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities"
+   ]
+  },
+  {
+   "no": 143,
+   "step": "4. Payments, by payee type",
+   "look_at": "piped gas",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "utilities",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "piped gas"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities"
+   ]
+  },
+  {
+   "no": 144,
+   "step": "4. Payments, by payee type",
+   "look_at": "LPG cylinder",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "utilities",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "LPG cylinder"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities"
+   ]
+  },
+  {
+   "no": 145,
+   "step": "4. Payments, by payee type",
+   "look_at": "broadband",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "broadband"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 146,
+   "step": "4. Payments, by payee type",
+   "look_at": "DTH / cable",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "DTH / cable"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 147,
+   "step": "4. Payments, by payee type",
+   "look_at": "domestic help wages",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "domestic help wages"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 148,
+   "step": "4. Payments, by payee type",
+   "look_at": "OTT and streaming",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "mandates_subscriptions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "OTT and streaming"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 149,
+   "step": "4. Payments, by payee type",
+   "look_at": "cloud storage",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "mandates_subscriptions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "cloud storage"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 150,
+   "step": "4. Payments, by payee type",
+   "look_at": "online gaming purchases",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "online gaming purchases"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 151,
+   "step": "4. Payments, by payee type",
+   "look_at": "FASTag and toll",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "FASTag and toll"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 152,
+   "step": "4. Payments, by payee type",
+   "look_at": "parking",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "parking"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 153,
+   "step": "4. Payments, by payee type",
+   "look_at": "vehicle purchase or down payment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "vehicle purchase or down payment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 154,
+   "step": "4. Payments, by payee type",
+   "look_at": "trains (long distance)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "trains (long distance)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 155,
+   "step": "4. Payments, by payee type",
+   "look_at": "intercity bus",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "intercity bus"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 156,
+   "step": "4. Payments, by payee type",
+   "look_at": "visas and travel fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "visas and travel fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 157,
+   "step": "4. Payments, by payee type",
+   "look_at": "doctor and clinic",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "doctor and clinic"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 158,
+   "step": "4. Payments, by payee type",
+   "look_at": "dental and eye care",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "dental and eye care"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 159,
+   "step": "4. Payments, by payee type",
+   "look_at": "health devices",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "health",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "health devices"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "health"
+   ]
+  },
+  {
+   "no": 160,
+   "step": "4. Payments, by payee type",
+   "look_at": "school fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "school fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 161,
+   "step": "4. Payments, by payee type",
+   "look_at": "college fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "college fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 162,
+   "step": "4. Payments, by payee type",
+   "look_at": "coaching and tuition",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "coaching and tuition"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 163,
+   "step": "4. Payments, by payee type",
+   "look_at": "exam and application fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "exam and application fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 164,
+   "step": "4. Payments, by payee type",
+   "look_at": "books and stationery",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "books and stationery"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education"
+   ]
+  },
+  {
+   "no": 165,
+   "step": "4. Payments, by payee type",
+   "look_at": "gym and fitness",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "gym and fitness"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 166,
+   "step": "4. Payments, by payee type",
+   "look_at": "gifts",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "gifts"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 167,
+   "step": "4. Payments, by payee type",
+   "look_at": "pets",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "pets"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 168,
+   "step": "4. Payments, by payee type",
+   "look_at": "movies and events",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "travel_rent_lifestyle",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "movies and events"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "travel_rent_lifestyle"
+   ]
+  },
+  {
+   "no": 169,
+   "step": "4. Payments, by payee type",
+   "look_at": "professional fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "professional fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 170,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfers to family (support)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfers to family (support)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 171,
+   "step": "4. Payments, by payee type",
+   "look_at": "transfers from family",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "transfers from family"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 172,
+   "step": "4. Payments, by payee type",
+   "look_at": "remittances home",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "remittances home"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 173,
+   "step": "4. Payments, by payee type",
+   "look_at": "loan from a person",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "people_flows",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "loan from a person"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "people_flows"
+   ]
+  },
+  {
+   "no": 174,
+   "step": "4. Payments, by payee type",
+   "look_at": "weddings and ceremonies",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "weddings and ceremonies"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 175,
+   "step": "4. Payments, by payee type",
+   "look_at": "festivals and puja",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "festivals and puja"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 176,
+   "step": "4. Payments, by payee type",
+   "look_at": "community and caste-association contributions",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "community and caste-association contributions"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 177,
+   "step": "4. Payments, by payee type",
+   "look_at": "charity and NGO donations",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "everyday_spending",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "charity and NGO donations"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "everyday_spending"
+   ]
+  },
+  {
+   "no": 178,
+   "step": "4. Payments, by payee type",
+   "look_at": "gold loan interest or repayment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "gold_loan, due_soon",
+   "note": "A way into gold_loan",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "gold loan interest or repayment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "gold_loan",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 179,
+   "step": "4. Payments, by payee type",
+   "look_at": "home loan EMI",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "home loan EMI"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 180,
+   "step": "4. Payments, by payee type",
+   "look_at": "education loan EMI",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "education, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "education loan EMI"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "education",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 181,
+   "step": "4. Payments, by payee type",
+   "look_at": "consumer durable EMI",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "paylater_shopping, due_soon",
+   "note": "A way into paylater_shopping",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "consumer durable EMI"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "paylater_shopping",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 182,
+   "step": "4. Payments, by payee type",
+   "look_at": "BNPL / pay-later repayment",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "paylater_shopping, due_soon",
+   "note": "A way into paylater_shopping",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "BNPL / pay-later repayment"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "paylater_shopping",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 183,
+   "step": "4. Payments, by payee type",
+   "look_at": "credit from a lender (purpose not confirmed)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "Unknown payee",
+   "note": "Could be a loan payout or a refund.",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "credit from a lender (purpose not confirmed)"
+    ],
+    "payment": true
+   },
+   "outcome": "unknown_payee"
+  },
+  {
+   "no": 184,
+   "step": "4. Payments, by payee type",
+   "look_at": "recurring deposit",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "recurring deposit"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 185,
+   "step": "4. Payments, by payee type",
+   "look_at": "fixed deposit",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "fixed deposit"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 186,
+   "step": "4. Payments, by payee type",
+   "look_at": "mutual fund / SIP",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "mutual fund / SIP"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 187,
+   "step": "4. Payments, by payee type",
+   "look_at": "physical gold purchase",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "physical gold purchase"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 188,
+   "step": "4. Payments, by payee type",
+   "look_at": "PPF / NPS / EPF voluntary",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "PPF / NPS / EPF voluntary"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 189,
+   "step": "4. Payments, by payee type",
+   "look_at": "chit fund contribution",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "chit fund contribution"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 190,
+   "step": "4. Payments, by payee type",
+   "look_at": "chit fund prize received",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "chit fund prize received"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 191,
+   "step": "4. Payments, by payee type",
+   "look_at": "P2P lending",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "P2P lending"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 192,
+   "step": "4. Payments, by payee type",
+   "look_at": "dividends",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "dividends"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 193,
+   "step": "4. Payments, by payee type",
+   "look_at": "insurance with savings",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance, savings",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "insurance with savings"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance",
+    "savings"
+   ]
+  },
+  {
+   "no": 194,
+   "step": "4. Payments, by payee type",
+   "look_at": "life (term)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "life (term)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 195,
+   "step": "4. Payments, by payee type",
+   "look_at": "health",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "In N7 this means a health insurance premium. Medical spends have their own categories.",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "health"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 196,
+   "step": "4. Payments, by payee type",
+   "look_at": "vehicle",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "In N7 this means a vehicle insurance premium",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "vehicle"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 197,
+   "step": "4. Payments, by payee type",
+   "look_at": "PMJJBY / PMSBY",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "PMJJBY / PMSBY"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 198,
+   "step": "4. Payments, by payee type",
+   "look_at": "gadget and other",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "insurance",
+   "note": "In N7 this means gadget insurance",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "gadget and other"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 199,
+   "step": "4. Payments, by payee type",
+   "look_at": "income tax",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "income tax"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 200,
+   "step": "4. Payments, by payee type",
+   "look_at": "income tax refund",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "income tax refund"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 201,
+   "step": "4. Payments, by payee type",
+   "look_at": "property tax",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "property tax"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 202,
+   "step": "4. Payments, by payee type",
+   "look_at": "traffic challans and fines",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "vehicle_legal",
+   "note": "A way into vehicle_legal",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "traffic challans and fines"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "vehicle_legal"
+   ]
+  },
+  {
+   "no": 203,
+   "step": "4. Payments, by payee type",
+   "look_at": "legal and court fees",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "vehicle_legal",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "legal and court fees"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "vehicle_legal"
+   ]
+  },
+  {
+   "no": 204,
+   "step": "4. Payments, by payee type",
+   "look_at": "ATM withdrawal (cash)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "What the cash was spent on is not known.",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "ATM withdrawal (cash)"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 205,
+   "step": "4. Payments, by payee type",
+   "look_at": "interest paid (overdraft)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "bank_fees",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "interest paid (overdraft)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 206,
+   "step": "4. Payments, by payee type",
+   "look_at": "wages (daily / weekly)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "wages (daily / weekly)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 207,
+   "step": "4. Payments, by payee type",
+   "look_at": "freelance and gig payouts",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "freelance and gig payouts"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 208,
+   "step": "4. Payments, by payee type",
+   "look_at": "rent received",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "rent received"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 209,
+   "step": "4. Payments, by payee type",
+   "look_at": "pension",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "income",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "pension"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "income"
+   ]
+  },
+  {
+   "no": 210,
+   "step": "4. Payments, by payee type",
+   "look_at": "government benefits (DBT, PM-Kisan, LPG subsidy, scholarships)",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "govt_benefits",
+   "note": "A way into govt_benefits. N7 already has this category",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "government benefits (DBT, PM-Kisan, LPG subsidy, scholarships)"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_benefits"
+   ]
+  },
+  {
+   "no": 211,
+   "step": "4. Payments, by payee type",
+   "look_at": "PF advance or withdrawal received",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "employer_contributions",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "PF advance or withdrawal received"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "employer_contributions"
+   ]
+  },
+  {
+   "no": 212,
+   "step": "4. Payments, by payee type",
+   "look_at": "betting and fantasy sports",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "scams_fraud",
+   "note": "The area already covers betting",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "betting and fantasy sports"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "scams_fraud"
+   ]
+  },
+  {
+   "no": 213,
+   "step": "4. Payments, by payee type",
+   "look_at": "lottery",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "scams_fraud",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "lottery"
+    ],
+    "payment": true
+   },
+   "outcome": "areas",
+   "areas": [
+    "scams_fraud"
+   ]
+  },
+  {
+   "no": 214,
+   "step": "4. Payments, by payee type",
+   "look_at": "dating apps",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "Private. The agent should not raise it",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "dating apps"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 215,
+   "step": "4. Payments, by payee type",
+   "look_at": "adult content",
+   "condition": "debit, credit, or a payment with no label",
+   "area_text": "No area on purpose",
+   "note": "Private. The agent should not raise it",
+   "status": "To review",
+   "match": {
+    "payee_type_in": [
+     "adult content"
+    ],
+    "payment": true
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 216,
+   "step": "5. Label alone",
+   "look_at": "investment_trade",
+   "condition": "",
+   "area_text": "trading_platforms",
+   "note": "Buy, sell or redemption",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "investment_trade"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 217,
+   "step": "5. Label alone",
+   "look_at": "balance",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "Balance in an account",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "balance"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 218,
+   "step": "5. Label alone",
+   "look_at": "statement_available",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "A statement was sent",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "statement_available"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 219,
+   "step": "5. Label alone",
+   "look_at": "service_notice",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "Notice about an account, no money moved",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "service_notice"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 220,
+   "step": "5. Label alone",
+   "look_at": "bill_due",
+   "condition": "",
+   "area_text": "due_soon",
+   "note": "A bill to pay",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bill_due"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 221,
+   "step": "5. Label alone",
+   "look_at": "offer",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "An offer or advert",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "offer"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 222,
+   "step": "5. Label alone",
+   "look_at": "telecom_usage",
+   "condition": "",
+   "area_text": "telecom",
+   "note": "Data or call use, plan expiry",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "telecom_usage"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 223,
+   "step": "5. Label alone",
+   "look_at": "charge_levied",
+   "condition": "",
+   "area_text": "bank_fees",
+   "note": "A charge or fee was taken",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "charge_levied"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 224,
+   "step": "5. Label alone",
+   "look_at": "low_balance",
+   "condition": "",
+   "area_text": "bank_fees",
+   "note": "Balance below the minimum",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "low_balance"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 225,
+   "step": "5. Label alone",
+   "look_at": "terms_stated",
+   "condition": "",
+   "area_text": "costly_loan",
+   "note": "Loan terms such as rate and fees",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "terms_stated"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 226,
+   "step": "5. Label alone",
+   "look_at": "application_status",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "Progress of an application",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "application_status"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 227,
+   "step": "5. Label alone",
+   "look_at": "credit_enquiry",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "A lender checked the credit report",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "credit_enquiry"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 228,
+   "step": "5. Label alone",
+   "look_at": "case_update",
+   "condition": "",
+   "area_text": "complaints_disputes",
+   "note": "Complaint, request or case",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "case_update"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "complaints_disputes"
+   ]
+  },
+  {
+   "no": 229,
+   "step": "5. Label alone",
+   "look_at": "demand_on_existing_loan",
+   "condition": "",
+   "area_text": "credit_overdue, due_soon",
+   "note": "Lender or broker asks for money now",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "demand_on_existing_loan"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 230,
+   "step": "5. Label alone",
+   "look_at": "overdue_collection",
+   "condition": "",
+   "area_text": "credit_overdue",
+   "note": "Payment is overdue",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "overdue_collection"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 231,
+   "step": "5. Label alone",
+   "look_at": "account_closed",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "An account was closed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_closed"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 232,
+   "step": "5. Label alone",
+   "look_at": "security_alert",
+   "condition": "",
+   "area_text": "scams_fraud",
+   "note": "Failed or suspicious login",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "security_alert"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "scams_fraud"
+   ]
+  },
+  {
+   "no": 233,
+   "step": "5. Label alone",
+   "look_at": "account_opened",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "An account was opened",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_opened"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 234,
+   "step": "5. Label alone",
+   "look_at": "charge_notice",
+   "condition": "",
+   "area_text": "bank_fees",
+   "note": "Charges will change or apply",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "charge_notice"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_fees"
+   ]
+  },
+  {
+   "no": 235,
+   "step": "5. Label alone",
+   "look_at": "refund",
+   "condition": "",
+   "area_text": "refunds_failed_payments",
+   "note": "Money coming back",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "refund"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "refunds_failed_payments"
+   ]
+  },
+  {
+   "no": 236,
+   "step": "5. Label alone",
+   "look_at": "emi_paid",
+   "condition": "",
+   "area_text": "due_soon",
+   "note": "EMI was paid",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "emi_paid"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 237,
+   "step": "5. Label alone",
+   "look_at": "consent",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "Consent to share data",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "consent"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 238,
+   "step": "5. Label alone",
+   "look_at": "emi_conversion",
+   "condition": "",
+   "area_text": "credit_cards",
+   "note": "Card spend turned into EMIs",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "emi_conversion"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 239,
+   "step": "5. Label alone",
+   "look_at": "account_dormant",
+   "condition": "",
+   "area_text": "account_freeze",
+   "note": "Account inactive or dormant",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_dormant"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "account_freeze"
+   ]
+  },
+  {
+   "no": 240,
+   "step": "5. Label alone",
+   "look_at": "emi_bounce",
+   "condition": "",
+   "area_text": "bank_bounces",
+   "note": "EMI bounced",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "emi_bounce"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_bounces"
+   ]
+  },
+  {
+   "no": 241,
+   "step": "5. Label alone",
+   "look_at": "payment_overdue",
+   "condition": "",
+   "area_text": "credit_overdue",
+   "note": "Payment is overdue",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "payment_overdue"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 242,
+   "step": "5. Label alone",
+   "look_at": "sanction_approval",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "Loan approved",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "sanction_approval"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 243,
+   "step": "5. Label alone",
+   "look_at": "card_or_limit_change",
+   "condition": "",
+   "area_text": "credit_cards",
+   "note": "Card or limit changed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "card_or_limit_change"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 244,
+   "step": "5. Label alone",
+   "look_at": "account_variant_changed",
+   "condition": "",
+   "area_text": "bank_limits",
+   "note": "Account type changed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "account_variant_changed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_limits"
+   ]
+  },
+  {
+   "no": 245,
+   "step": "5. Label alone",
+   "look_at": "over_limit",
+   "condition": "",
+   "area_text": "credit_cards",
+   "note": "Card limit crossed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "over_limit"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 246,
+   "step": "5. Label alone",
+   "look_at": "hold_placed",
+   "condition": "",
+   "area_text": "account_freeze",
+   "note": "Money or account on hold",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "hold_placed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "account_freeze"
+   ]
+  },
+  {
+   "no": 247,
+   "step": "5. Label alone",
+   "look_at": "mandate_cancelled",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay cancelled",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mandate_cancelled"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 248,
+   "step": "5. Label alone",
+   "look_at": "hold_released",
+   "condition": "",
+   "area_text": "account_freeze",
+   "note": "Hold removed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "hold_released"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "account_freeze"
+   ]
+  },
+  {
+   "no": 249,
+   "step": "5. Label alone",
+   "look_at": "legal_notice",
+   "condition": "",
+   "area_text": "recovery_legal",
+   "note": "Legal notice",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "legal_notice"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "recovery_legal"
+   ]
+  },
+  {
+   "no": 250,
+   "step": "5. Label alone",
+   "look_at": "credit_report_summary",
+   "condition": "",
+   "area_text": "credit_score",
+   "note": "Score and report summary",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "credit_report_summary"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_score"
+   ]
+  },
+  {
+   "no": 251,
+   "step": "5. Label alone",
+   "look_at": "payment_request",
+   "condition": "",
+   "area_text": "due_soon",
+   "note": "Someone asked for money",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "payment_request"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 252,
+   "step": "5. Label alone",
+   "look_at": "bureau_reporting",
+   "condition": "",
+   "area_text": "credit_overdue",
+   "note": "Lender will report to a credit bureau",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "bureau_reporting"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue"
+   ]
+  },
+  {
+   "no": 253,
+   "step": "5. Label alone",
+   "look_at": "kyc_or_ckyc_pull_by_lender",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "Lender pulled KYC",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "kyc_or_ckyc_pull_by_lender"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 254,
+   "step": "5. Label alone",
+   "look_at": "tax_refund",
+   "condition": "",
+   "area_text": "govt_tax",
+   "note": "Income tax refund",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "tax_refund"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 255,
+   "step": "5. Label alone",
+   "look_at": "reversal",
+   "condition": "",
+   "area_text": "refunds_failed_payments",
+   "note": "An earlier debit was reversed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "reversal"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "refunds_failed_payments"
+   ]
+  },
+  {
+   "no": 256,
+   "step": "5. Label alone",
+   "look_at": "cheque_return",
+   "condition": "",
+   "area_text": "bank_bounces",
+   "note": "Cheque returned unpaid",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "cheque_return"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "bank_bounces"
+   ]
+  },
+  {
+   "no": 257,
+   "step": "5. Label alone",
+   "look_at": "autopay_scheduled",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay will be taken",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "autopay_scheduled"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 258,
+   "step": "5. Label alone",
+   "look_at": "mandate_created",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay set up",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mandate_created"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 259,
+   "step": "5. Label alone",
+   "look_at": "mandate_paused",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay paused",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mandate_paused"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 260,
+   "step": "5. Label alone",
+   "look_at": "mandate_resumed",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay restarted",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mandate_resumed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 261,
+   "step": "5. Label alone",
+   "look_at": "mandate_request",
+   "condition": "",
+   "area_text": "mandates_subscriptions",
+   "note": "AutoPay waiting for approval",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mandate_request"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "mandates_subscriptions"
+   ]
+  },
+  {
+   "no": 262,
+   "step": "5. Label alone",
+   "look_at": "emi_conversion_cancelled",
+   "condition": "",
+   "area_text": "credit_cards",
+   "note": "EMI conversion cancelled",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "emi_conversion_cancelled"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_cards"
+   ]
+  },
+  {
+   "no": 263,
+   "step": "5. Label alone",
+   "look_at": "settlement_writeoff",
+   "condition": "",
+   "area_text": "credit_overdue, recovery_legal",
+   "note": "Loan settled or written off",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "settlement_writeoff"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "credit_overdue",
+    "recovery_legal"
+   ]
+  },
+  {
+   "no": 264,
+   "step": "5. Label alone",
+   "look_at": "disbursal",
+   "condition": "",
+   "area_text": "loan_applications, costly_loan",
+   "note": "Loan money paid out",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "disbursal"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications",
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 265,
+   "step": "5. Label alone",
+   "look_at": "loan_terms_changed",
+   "condition": "",
+   "area_text": "loan_changes",
+   "note": "Rate, tenure or EMI changed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "loan_terms_changed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_changes"
+   ]
+  },
+  {
+   "no": 266,
+   "step": "5. Label alone",
+   "look_at": "loan_closed",
+   "condition": "",
+   "area_text": "loan_changes",
+   "note": "Loan closed",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "loan_closed"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_changes"
+   ]
+  },
+  {
+   "no": 267,
+   "step": "5. Label alone",
+   "look_at": "collection_agent",
+   "condition": "",
+   "area_text": "recovery_legal",
+   "note": "A recovery agent or legal step",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "collection_agent"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "recovery_legal"
+   ]
+  },
+  {
+   "no": 268,
+   "step": "5. Label alone",
+   "look_at": "mailbox_full",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "Phone or mailbox storage is full",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "mailbox_full"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 269,
+   "step": "5. Label alone",
+   "look_at": "business_enquiry",
+   "condition": "",
+   "area_text": "No area on purpose",
+   "note": "New label. Shyam, task 1. Only a sign that the user runs a business",
+   "status": "Approved",
+   "match": {
+    "label_in": [
+     "business_enquiry"
+    ]
+   },
+   "outcome": "none"
+  },
+  {
+   "no": 270,
+   "step": "5. Label alone",
+   "look_at": "dividend",
+   "condition": "",
+   "area_text": "savings",
+   "note": "Dividend received",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "dividend"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "savings"
+   ]
+  },
+  {
+   "no": 271,
+   "step": "5. Label alone",
+   "look_at": "produce_sale",
+   "condition": "",
+   "area_text": "business_income",
+   "note": "Money from selling farm produce",
+   "status": "To review",
+   "match": {
+    "label_in": [
+     "produce_sale"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "business_income"
+   ]
+  },
+  {
+   "no": 272,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "sanction_letter",
+   "condition": "",
+   "area_text": "loan_applications",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "sanction_letter"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_applications"
+   ]
+  },
+  {
+   "no": 273,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "loan_agreement, kfs",
+   "condition": "",
+   "area_text": "costly_loan",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "loan_agreement",
+     "kfs"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 274,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "insurance_policy, premium_receipt",
+   "condition": "",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "insurance_policy",
+     "premium_receipt"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 275,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "utility_bill",
+   "condition": "",
+   "area_text": "utilities, due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "utility_bill"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "utilities",
+    "due_soon"
+   ]
+  },
+  {
+   "no": 276,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "tax_document",
+   "condition": "",
+   "area_text": "govt_tax",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "tax_document"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "govt_tax"
+   ]
+  },
+  {
+   "no": 277,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "repayment_schedule, emi_receipt",
+   "condition": "",
+   "area_text": "due_soon",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "repayment_schedule",
+     "emi_receipt"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "due_soon"
+   ]
+  },
+  {
+   "no": 278,
+   "step": "6. Document type, if nothing matched above",
+   "look_at": "noc, closure_letter",
+   "condition": "",
+   "area_text": "loan_changes",
+   "note": "Only when it is about a loan",
+   "status": "To review",
+   "match": {
+    "document_type_in": [
+     "noc",
+     "closure_letter"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "loan_changes"
+   ]
+  },
+  {
+   "no": 279,
+   "step": "7. Sender, if nothing matched above",
+   "look_at": "sender_type = investment",
+   "condition": "Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release",
+   "area_text": "trading_platforms",
+   "note": "",
+   "status": "Approved",
+   "match": {
+    "sender_type_in": [
+     "investment"
+    ],
+    "not_payment": true,
+    "not_label_in": [
+     "other",
+     "compliance_notice",
+     "legal_notice",
+     "service_disconnection",
+     "escrow_release"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "trading_platforms"
+   ]
+  },
+  {
+   "no": 280,
+   "step": "7. Sender, if nothing matched above",
+   "look_at": "sender_type = telecom",
+   "condition": "Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release",
+   "area_text": "telecom",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "sender_type_in": [
+     "telecom"
+    ],
+    "not_payment": true,
+    "not_label_in": [
+     "other",
+     "compliance_notice",
+     "legal_notice",
+     "service_disconnection",
+     "escrow_release"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "telecom"
+   ]
+  },
+  {
+   "no": 281,
+   "step": "7. Sender, if nothing matched above",
+   "look_at": "sender_type = insurance",
+   "condition": "Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release",
+   "area_text": "insurance",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "sender_type_in": [
+     "insurance"
+    ],
+    "not_payment": true,
+    "not_label_in": [
+     "other",
+     "compliance_notice",
+     "legal_notice",
+     "service_disconnection",
+     "escrow_release"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "insurance"
+   ]
+  },
+  {
+   "no": 282,
+   "step": "7. Sender, if nothing matched above",
+   "look_at": "sender_type = lender, loan app company",
+   "condition": "Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release",
+   "area_text": "costly_loan",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "sender_type_in": [
+     "lender",
+     "loan app company"
+    ],
+    "not_payment": true,
+    "not_label_in": [
+     "other",
+     "compliance_notice",
+     "legal_notice",
+     "service_disconnection",
+     "escrow_release"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "costly_loan"
+   ]
+  },
+  {
+   "no": 283,
+   "step": "7. Sender, if nothing matched above",
+   "look_at": "sender_type = credit bureau",
+   "condition": "Not for payments, or for the labels other, compliance_notice, legal_notice, service_disconnection and escrow_release",
+   "area_text": "report_error",
+   "note": "",
+   "status": "To review",
+   "match": {
+    "sender_type_in": [
+     "credit bureau"
+    ],
+    "not_payment": true,
+    "not_label_in": [
+     "other",
+     "compliance_notice",
+     "legal_notice",
+     "service_disconnection",
+     "escrow_release"
+    ]
+   },
+   "outcome": "areas",
+   "areas": [
+    "report_error"
+   ]
+  },
+  {
+   "no": 284,
+   "step": "8. Words in the message",
+   "look_at": "Any message with no area so far",
+   "condition": "The words match lookup_4_words_classify, already in area_rules_v1.json",
+   "area_text": "The area whose words match",
+   "note": "Keeps the word search the code has today. It is the only way into rentals",
+   "status": "To review",
+   "match": {},
+   "outcome": "words"
+  }
+ ]
 }

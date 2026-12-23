@@ -1439,7 +1439,7 @@
    "confirms": "labelled food-delivery rows with a monthly total that is rising or large next to tight cash or debt stress",
    "kills": "food delivery is small, or spend is not labelled",
    "ask": "Is this mostly your own orders or shared?",
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },
@@ -1451,7 +1451,7 @@
    "confirms": "frequent quick-commerce debits with small average amounts across the window",
    "kills": "few orders, or large planned baskets",
    "ask": "Do you order daily essentials this way?",
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },
@@ -1463,7 +1463,7 @@
    "confirms": "a membership debit plus the order count on that platform in the same months",
    "kills": "no membership, or orders clearly justify it",
    "ask": "Do you still use this membership?",
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },
@@ -1475,7 +1475,7 @@
    "confirms": "labelled restaurant or cafe rows with a clear upward trend over 3+ months",
    "kills": "flat or small, or no income trend to compare",
    "ask": null,
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },
@@ -1523,7 +1523,7 @@
    "confirms": "a large recurring category plus a clean card on file, or a good score with no card",
    "kills": "credit is stressed (overdue, high utilisation, settled marks), so a card is not advised",
    "ask": "Do you pay your card bill in full every month?",
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },
@@ -1667,7 +1667,7 @@
    "confirms": "rising labelled lifestyle totals over 3+ months with flat income",
    "kills": "flat spend, or income rising as fast",
    "ask": null,
-   "area": "food_delivery",
+   "area": "everyday_spending",
    "area_rule": "keyword:food",
    "library_group": "lifestyle"
   },

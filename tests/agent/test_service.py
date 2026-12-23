@@ -56,7 +56,7 @@ def finding(svc, title="House tax bills every month", subject="Lucknow Nagar Nig
     bills = [i["id"] for i in post(svc, "t1_search", dict(text_any=["house id"], limit=50))["items"]]
     cnt = post(svc, "t1_count", dict(definition="house tax bills", text_any=["house id"]))
     cutoff = post(svc, "insight_context")["data_cutoff"]
-    return dict(area="govt_tax", subject=subject, kind="recurring_bill", person="holder", depth="D1", title=title,
+    return dict(area="govt_tax", subject=subject, kind="check", action="1. Open the latest house tax bill. 2. Pay it before the due date.", person="holder", depth="D1", title=title,
                 claims=[dict(text="There were 12 house tax bills; the amount went from ₹5,008 to ₹5,354.", type="data",
                              support=[bills[0], bills[-1], cnt["count_id"]], as_of=cutoff)],
                 produced_by=dict(phase="areas"))
@@ -90,7 +90,8 @@ def test_http_rules(svc):
     assert post(svc, "t1_facets", user="SOMEONE")["error"] == "user_not_allowed"
     assert post(svc, "t1_facets", {"context_id": "r-nope"})["error"] == "no_context"
     assert post(svc, "t1_get", {})["error"] == "missing_input"                                  # a model mistake: 200
-    assert post(svc, "record_coverage", dict(area="govt_tax", status="skipped"), idem=None)["error"] == "missing_idempotency_key"
+    empty = next(e["area"] for e in svc.context(USER).get("area_map.json")["areas"] if not e.get("evidence_count"))
+    assert post(svc, "record_coverage", dict(area=empty, status="skipped"), idem=None)["error"] == "missing_idempotency_key"
 
 
 def test_wsgi_app(svc):
@@ -110,10 +111,11 @@ def test_wsgi_app(svc):
 
 def test_idempotency_key_returns_the_first_answer(svc):
     k = new_key()
-    a = post(svc, "record_coverage", dict(area="govt_tax", status="skipped", note="first"), idem=k)
-    b = post(svc, "record_coverage", dict(area="govt_tax", status="not_enough_data", note="second"), idem=k)
+    empty = next(e["area"] for e in svc.context(USER).get("area_map.json")["areas"] if not e.get("evidence_count"))
+    a = post(svc, "record_coverage", dict(area=empty, status="skipped", note="first"), idem=k)
+    b = post(svc, "record_coverage", dict(area=empty, status="not_enough_data", note="second"), idem=k)
     assert a == b and a["status"] == "skipped"
-    rows = [r for r in svc.context(USER).rows("coverage.jsonl") if r["area"] == "govt_tax"]
+    rows = [r for r in svc.context(USER).rows("coverage.jsonl") if r["area"] == empty]
     assert len(rows) == 1 and rows[0]["note"] == "first"
 
 
@@ -156,7 +158,8 @@ def test_parallel_processes_lose_no_finding(built, svc):
 
     def worker(p, i):
         try:
-            got.append(post(p, "t6_propose_finding", dict(base, title=f"House tax bills, view {i}")))
+            kind = ["check", "fix", "save", "act", "avoid", "recover"][i]   # six different issues (check 11 drops repeats)
+            got.append(post(p, "t6_propose_finding", dict(base, kind=kind, title=f"House tax bills, view {i}")))
         except Exception as e:  # noqa: BLE001
             errors.append(e)
 
@@ -186,6 +189,7 @@ def test_plan_run_through_the_tools(built, svc):
     post(svc, "record_coverage", dict(area="govt_tax", status="findings", finding_ids=[f["finding_id"]]))
     cov = post(svc, "insight_coverage")
     assert "govt_tax" not in cov["missing"]
+    assert cov["findings"] == 1
     assert post(svc, "insight_dedupe_tier0")["findings"] == 1
     listed = post(svc, "list_findings", dict(status="proposed"))
     assert [x["finding_id"] for x in listed["findings"]] == [f["finding_id"]]
@@ -250,5 +254,9 @@ def test_record_coverage_sees_query_ids_across_two_services(built):
     b = Service(cfg, allowed_users={USER}, llm=MockProvider({}))
     fac = post(a, "t1_facets", dict(area="govt_tax", by="msg_type", _step="investigator"))
     q = fac["query_id"]
-    out = post(b, "record_coverage", dict(area="govt_tax", status="nothing_found", query_ids=[q], _step="investigator"))
+    found = post(a, "t1_search", dict(area="govt_tax", limit=3, _step="investigator"))["items"]
+    post(a, "t1_get", dict(ids=[i["id"] for i in found], _step="investigator"))      # read in full on instance 1
+    dismissed = [dict(id=i["id"], reason="informational") for i in found]
+    out = post(b, "record_coverage", dict(area="govt_tax", status="nothing_found", query_ids=[q], dismissed=dismissed,
+                                          _step="investigator"))
     assert out.get("error") is None and out.get("recorded") is True

@@ -208,8 +208,10 @@ def coverage_check(ctx, args):
     need = [e["area"] for e in am.get("areas") or [] if e.get("status") != "no_data"]
     missing = [a for a in need if a not in cov]
     weak = [a for a, r in cov.items() if r.get("status") == "nothing_found" and len(r.get("query_ids") or []) < 2]
+    # findings is the stored count, including 0. Callers that read out["findings"] must not see a missing key.
     rep = dict(needed=len(need), covered=len([a for a in need if a in cov]), missing=missing, weak=weak,
-               no_data_without_coverage=len([e for e in am.get("areas") or [] if e.get("status") == "no_data" and e["area"] not in cov]))
+               no_data_without_coverage=len([e for e in am.get("areas") or [] if e.get("status") == "no_data" and e["area"] not in cov]),
+               findings=len(ctx.rows("findings.jsonl")))
     ctx.put("coverage_report.json", rep)
     return dict(rep, next="investigate only the missing and weak areas" if missing or weak else "coverage complete")
 
@@ -336,8 +338,49 @@ def investigator_brief(ctx, args):
     run_context = dict(today=ctx.run.send_date or ctx.run.data_cutoff, data_cutoff=ctx.run.data_cutoff,
                        send_date=ctx.run.send_date, context_id=ctx.run.run_id)
     area_map = json.loads(json.dumps(dict(am, areas=areas) if group else am, default=str))
+    # keep the brief small: areas with no data by name only; the fact report's headline numbers only
+    area_map["no_data_areas"] = [e["area"] for e in area_map.get("areas") or [] if e.get("status") == "no_data"
+                                 and e.get("area") != "unmapped"]
+    area_map["areas"] = [e for e in area_map.get("areas") or [] if e.get("status") != "no_data" or e.get("area") == "unmapped"]
+    fc = area_map.get("fact_coverage")
+    if isinstance(fc, dict):
+        area_map["fact_coverage"] = {k: fc[k] for k in ("facts", "with_area", "no_area_on_purpose", "unknown_payee", "no_area",
+                                                         "pct_no_area_excluding_unknown_payee") if k in fc}
+    area_map.pop("rule_hits", None)
+    page_only = ctx.t2 is None and bool(page)
+    profile_mode = "page_only" if page_only else ("structured" if ctx.t2 is not None else "none")
+    if page_only:
+        profile_how = ("This run has a profile page only. Open every truncated outline section with "
+                       "t2_profile_page(section=<heading or number>). t2_outline, t2_section and t2_fact are not available. "
+                       "Do not cite fact: IDs. Confirm important points in the raw data.")
+    elif page_cut:
+        profile_how = ("Some outline sections are cut. Open those with t2_profile_page(section=...) or t2_section, "
+                       "and cite values as fact: IDs from t2_fact.")
+    elif ctx.t2 is not None:
+        profile_how = "Read profile sections with t2_section and cite values as fact: IDs from t2_fact."
+    else:
+        profile_how = "No profile for this run: work from raw data."
+    prep = ctx.get("prep_report.json") or {}
     bundle = dict(run_context=run_context, area_map=area_map,
-                  checker_findings=findings, profile_outline=page or "", truncated=list(page_cut))
+                  checker_findings=findings, profile_outline=page or "", truncated=list(page_cut),
+                  profile_mode=profile_mode, profile_how=profile_how)
+    if prep.get("ledger_rows") == 0:
+        bundle["ledger"] = ("This run has no ledger rows. loan_flow still takes from and to; cash_calendar still takes month. "
+                            "They do not take a filter. Use T1 for the raw money trail.")
+    must_read = []
+    bureau_n = (prep.get("items_per_source") or {}).get("bureau") or 0
+    if bureau_n:
+        must_read.append("Search t1 with sources [\"bureau\"] and read every tradeline with t1_get. "
+                         "An open loan can sit in unmapped when area discovery missed it.")
+    um = next((e for e in (am.get("areas") or []) if e.get("area") == "unmapped"), None)
+    if um and (um.get("evidence_count") or um.get("items") or 0):
+        must_read.append("unmapped has items no rule placed. Facet it, search it, and read the money, loan, "
+                         "mandate, insurance, tax and income items before you close it.")
+    if page_cut:
+        must_read.append("Open every truncated profile section with t2_profile_page before finish: "
+                         + ", ".join(str(s) for s in page_cut[:30]))
+    if must_read:
+        bundle["must_read"] = must_read
     truncated = list(page_cut)
 
     def dump(obj):
@@ -364,8 +407,54 @@ def _scope_areas(ctx, scope):
     entries = am.get("areas") or []
     if scope and str(scope).startswith("group:"):
         g = str(scope).split(":", 1)[1]
+        if g == "unmapped":
+            return [e for e in entries if e.get("area") == "unmapped"]
         return [e for e in entries if e.get("group") == g]
-    return [e for e in entries if e.get("area") != "unmapped"]
+    return list(entries)
+
+
+def _trace_tools(ctx):
+    return [(e.get("tool") or "", (e.get("detail") or {}).get("args") or e.get("args") or {})
+            for e in ctx.trace.read()]
+
+
+def _searched_bureau(ctx):
+    for tool, args in _trace_tools(ctx):
+        if not str(tool).startswith("t1_"):
+            continue
+        src = args.get("sources") or []
+        if isinstance(src, str):
+            src = [src]
+        if "bureau" in src:
+            return True
+        if args.get("msg_type") in ("tradeline", "score", "enquiry"):
+            return True
+    return False
+
+
+def _section_keys(s):
+    s = str(s or "").strip().lstrip("#").strip().lower()
+    if not s:
+        return set()
+    num = s.split(" ", 1)[0].rstrip(".")
+    return {s, num}
+
+
+def _opened_profile_sections(ctx, needed):
+    opened = set()
+    for e in ctx.trace.read():
+        tool = e.get("tool") or ""
+        if tool == "t2_profile_page":
+            opened |= _section_keys(((e.get("detail") or {}).get("args") or e.get("args") or {}).get("section"))
+        elif tool == "session:profile":   # sections the investigator session was given in full
+            for k in (e.get("detail") or {}).get("sections") or e.get("sections") or []:
+                opened |= _section_keys(k)
+    missing = []
+    for heading in needed:
+        keys = _section_keys(heading)
+        if keys and keys.isdisjoint(opened):
+            missing.append(heading)
+    return missing
 
 
 def _area_searched(ctx, area, entry):
@@ -411,34 +500,49 @@ def insight_finish(ctx, args):
         if a not in cov:
             failed.append(f"I3: {a} has signal and no coverage row")
             open_areas.append(a)
+        elif cov[a].get("status") == "findings" and not (cov[a].get("finding_ids") or []):
+            failed.append(f"I3: {a} is marked findings with no finding IDs")
+            open_areas.append(a)
         elif not _area_searched(ctx, a, e):
             failed.append(f"I3: {a} was not searched by its label, area or words")
             open_areas.append(a)
     if not group_only:
         calcs = set()
         for e in ctx.trace.read():
-            if e.get("tool") == "t3_calc":
+            if e.get("tool") == "t3_calc" and not e.get("error"):
                 args_c = (e.get("detail") or {}).get("args") or {}
                 if args_c.get("name"):
                     calcs.add(args_c["name"])
         listed = ctx.call("t3_calc_list", {})
         names = {c.get("name") if isinstance(c, dict) else c for c in (listed.get("calculators") or [])}
-        # phase 4: loan_flow and cash_calendar must have been run (appear in the trace)
+        # phase 4: loan_flow and cash_calendar must have succeeded, not only been attempted
         for need in ("loan_flow", "cash_calendar"):
             if need not in calcs:
-                failed.append(f"phase 4: {need} was not run")
+                failed.append(f"phase 4: {need} was not run successfully")
         finds = ctx.rows("findings.jsonl")
         if not any(f.get("depth") == "D4" for f in finds) and not str(args.get("no_d4_reason") or "").strip():
             failed.append("D4: no D4 finding and no no_d4_reason")
         if not any((f.get("kind") or "") in OPPORTUNITY_KINDS for f in finds) and not str(args.get("no_opportunity_reason") or "").strip():
             failed.append("I5: no opportunity finding and no no_opportunity_reason")
+        prep = ctx.get("prep_report.json") or {}
+        if (prep.get("items_per_source") or {}).get("bureau") and not _searched_bureau(ctx):
+            failed.append("I3: credit-report tradelines were not searched; use t1 sources [\"bureau\"]")
+        from smart_human.agent.tools.t2_profile import cut_page, _page_text
+        _page, page_cut = cut_page(_page_text(ctx) or "")
+        missed = _opened_profile_sections(ctx, page_cut)
+        if missed:
+            failed.append("I3: truncated profile sections not opened with t2_profile_page: " + ", ".join(missed[:12]))
+            open_areas.extend(missed[:12])
     if failed:
-        return dict(status="rejected", gates_failed=failed, open_areas=open_areas)
-    rec = ctx.runs.get_json(ctx.key("run.json")) or {}
-    rec["finish"] = dict(no_d4_reason=args.get("no_d4_reason") or "", no_opportunity_reason=args.get("no_opportunity_reason") or "",
-                         scope=scope)
-    ctx.run.didnt_finish = ctx.run.didnt_finish  # keep
-    ctx.put("finish.json", rec["finish"])
+        return dict(status="rejected", gates_failed=failed, open_areas=open_areas,
+                    findings=len(ctx.rows("findings.jsonl")))
+    rec = dict(no_d4_reason=args.get("no_d4_reason") or "", no_opportunity_reason=args.get("no_opportunity_reason") or "",
+               scope=scope)
+    ctx.state["_finish_ok"] = True
+    if group_only:   # a group session ends; the run's finish is the closing session's
+        ctx.put(f"finish/{scope.split(':', 1)[1]}.json", rec)
+        return dict(status="finished", scope=scope, findings=len(ctx.rows("findings.jsonl")))
+    ctx.put("finish.json", rec)
     ctx.save_run()
     return dict(status="finished", scope=scope or "all", findings=len(ctx.rows("findings.jsonl")))
 
@@ -488,7 +592,7 @@ def register(reg):
              "(proposed | passed | held | removed).", schema(dict(status=S("proposed | passed | held | removed")), []),
              roles=("auditor", "writer"))(list_findings)
     reg.tool("insight_coverage", "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two "
-             "searches.", schema({}, []), llm=False)(coverage_check)
+             "searches. Also returns findings: how many findings this run has stored so far.", schema({}, []), llm=False)(coverage_check)
     reg.tool("insight_dedupe_tier0", "Steps 7-8: link findings that share a key and run the exact T6 checks again on every open "
              "finding; a finding that fails is held.", schema({}, []), llm=False)(dedupe_tier0)
     reg.tool("insight_safety_order", "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not "

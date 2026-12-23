@@ -4,6 +4,7 @@ resolve(ctx, any_id) -> {kind, id, exists, text, value, record} or {exists: Fals
   sms/email/doc/bureau/app  the masked item (T1 get) and its structured record
   txn                       the ledger row
   fact                      the profile value (T2)
+  page                      one line of the rendered profile page: page:<section key>#L<n>
   calc, count               this run's stored calculator result / count record
   ref                       a T4 lookup or one of its sentences (ref:<id>#s<n>)
   howto                     a T5 entry
@@ -37,6 +38,14 @@ def resolve(ctx, any_id):
                 return no("no profile")
             f = ctx.t2.fact(any_id)
             return dict(id=any_id, kind=p, exists=True, text="", value=f["value"], record=f)
+        if p == "page":
+            from smart_human.agent.tools.t2_profile import page_line
+            body = any_id.split(":", 1)[1]
+            key, _, ln = body.partition("#L")
+            line = page_line(ctx, key, int(ln)) if ln.isdigit() else None
+            if line is None:
+                return no("no such profile page line: open the section with t2_profile_page and cite page:<key>#L<n>")
+            return dict(id=any_id, kind=p, exists=True, text=line, value=None, record=dict(section=key, line=int(ln), text=line))
         if p in ("calc", "count"):
             run_part, _, n = any_id.split(":", 1)[1].rpartition("/")
             if run_part != ctx.run.run_id:

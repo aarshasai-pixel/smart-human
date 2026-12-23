@@ -1,8 +1,12 @@
 """Step 2 · Area discovery (docs/agent-v1/W2_02_area_discovery.md). Pure code, no LLM; reads rules only from
 assets/area_rules_v1.json and the area list from assets/areas_v1.json.
 
-Message items arrive already in the rules' vocabulary (sources/crosswalk.py). Bureau, app and document items go
-through assets/area_rules_sources_v1.json. Every item lands in one or more areas, `noise`, or `unmapped` (A8).
+v3 pipeline runs (n4/n6 facts.jsonl) go fact by fact through the ordered fact rules (steps/fact_rules.py, built from
+the Rules tab of the area-rules sheet): first match wins, the labels are used as they are, and every fact keeps its
+area and the rule number (fact_areas.jsonl). An item with facts takes the union of its facts' areas.
+Items without facts (older runs, stage tables, bureau, app, document pages with no fact row) keep the lookups:
+message items arrive in the rules' vocabulary (sources/crosswalk.py); bureau, app and document items go through
+assets/area_rules_sources_v1.json. Every item lands in one or more areas, `noise`, or `unmapped` (A8).
 The mapping logic is the handover's area_of (steps/reference/area_map_reference.py), reading every table from the
 rules file.
 """
@@ -11,6 +15,7 @@ from collections import Counter, defaultdict
 
 from smart_human.agent.core.assets import AREAS
 from smart_human.agent.model.objects import AreaEntry
+from smart_human.agent.steps import fact_rules as FR
 
 SAMPLES_PER_AREA = 5
 SAMPLES_UNMAPPED = 10
@@ -18,12 +23,20 @@ BAD_STATUS = {"written_off", "settled", "suit_filed", "wilful_default", "doubtfu
 
 
 def _num(v):
-    try:
-        if v in (None, "", "no data"):
-            return 0.0
-        return float(v)
-    except (TypeError, ValueError):
+    """Parse a bureau or app amount. Credit-report figures often arrive as comma-grouped strings."""
+    if v in (None, "", "no data") or isinstance(v, bool):
         return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v).replace(",", "").strip()
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        m = re.search(r"-?\d+(?:\.\d+)?", s)
+        try:
+            return float(m.group(0)) if m else 0.0
+        except ValueError:
+            return 0.0
 
 
 def _status_key(s):
@@ -229,6 +242,57 @@ def render(user, cutoff, entries):
     return "\n".join(lines)
 
 
+def _classify_facts(ctx, R, item_ids):
+    """v3 facts through the ordered fact rules. -> ({item_id: (areas, how, klass, tag)}, coverage report or None).
+    Writes fact_areas.jsonl: one row per fact with its area, the rule number and step that chose it (no message text)."""
+    src = getattr(ctx, "source", None)
+    facts = list(src.facts()) if src is not None and hasattr(src, "facts") else []
+    if not facts:
+        return {}, None
+    facts = [f for f in facts if f.get("item_id") in item_ids or f.get("item_id") is None]
+    rules = FR.FactRules(R.r, R.word_areas)
+    res = FR.classify_all(rules, facts)
+    ctx.write_rows("fact_areas.jsonl", [
+        dict(fact_id=f["fact_id"], item_id=f.get("item_id"), node=f.get("node"), label=f.get("label"),
+             payee_type=f.get("payee_type"), areas=res[f["fact_id"]]["areas"], rule=res[f["fact_id"]]["rule"],
+             step=res[f["fact_id"]]["step"], outcome=res[f["fact_id"]]["outcome"], reason=res[f["fact_id"]]["reason"],
+             not_spent=res[f["fact_id"]]["not_spent"]) for f in facts])
+    per_item = defaultdict(list)
+    for f in facts:
+        if f.get("item_id"):
+            per_item[f["item_id"]].append((f, res[f["fact_id"]]))
+    out = {}
+    for iid, pairs in per_item.items():
+        areas = []
+        for _, r in pairs:
+            areas += [a for a in r["areas"] if a not in areas]
+        labels = {str(f.get("label") or "") for f, _ in pairs}
+        if areas:
+            klass = "offer" if labels == {"offer"} else "fact"
+            out[iid] = (areas, "fact_rule", klass, None)
+        elif all(r["outcome"] == "none" for _, r in pairs):
+            out[iid] = (["noise"], "fact_rule_no_area", "noise", None)
+        elif any(r["outcome"] == "unknown_payee" for _, r in pairs):
+            out[iid] = (["unmapped"], "fact_rule", "fact", "money_no_payee")
+        else:
+            out[iid] = (["unmapped"], "fact_rule", "fact", "label_gap")
+    return out, FR.coverage(facts, res)
+
+
+def render_facts(cov):
+    if not cov:
+        return ""
+    lines = ["", f"Facts {cov['facts']}: with an area {cov['with_area']}, no area on purpose {cov['no_area_on_purpose']}, "
+                 f"unknown payee {cov['unknown_payee']}, no area {cov['no_area']}",
+             f"No area: {cov['pct_no_area']}% · not counting unknown payees: {cov['pct_no_area_excluding_unknown_payee']}% "
+             f"(target under {cov['target_pct']}%)"]
+    for row in cov["no_area_by_label"][:15]:
+        lines.append(f"  no area · {row['label']:28} {row['n']:>5}  e.g. {', '.join(row['examples'])}")
+    if cov["unknown_payee_examples"]:
+        lines.append(f"  unknown payee e.g. {', '.join(cov['unknown_payee_examples'])}")
+    return "\n".join(lines) + "\n"
+
+
 def run(ctx):
     R = Rules(ctx.assets.json("area_rules_v1.json"), ctx.assets.json("area_rules_sources_v1.json"))
     areas_doc = ctx.assets.json(AREAS)
@@ -252,8 +316,9 @@ def run(ctx):
     mapping, per_area, unmapped, noise = {}, defaultdict(list), [], []
     rule_hits, gaps, unknown_area = Counter(), Counter(), Counter()
     known_gap_notes = []
+    by_item, fact_cov = _classify_facts(ctx, R, {it["id"] for it in rows})
     for it in rows:
-        a, how, klass, tag = R.classify_item(it)
+        a, how, klass, tag = by_item.get(it["id"]) or R.classify_item(it)
         rule_hits[how] += 1
         it["kind"] = klass
         if klass == "noise" or a == ["noise"]:
@@ -328,14 +393,18 @@ def run(ctx):
               f"{st['no_data']} no data, {st['derived']} derived; unmapped {len(unmapped)} (label gap {tags['label_gap']}, "
               f"money with unknown payee {tags['money_no_payee']}); noise {len(noise)}")
     label_gaps = [dict(sender_type=k[0], msg_type=k[1], payee_type=k[2], n=v) for k, v in gaps.most_common(30)]
+    if fact_cov:
+        report += (f"; facts {fact_cov['facts']}: no area {fact_cov['pct_no_area']}%, not counting unknown payees "
+                   f"{fact_cov['pct_no_area_excluding_unknown_payee']}% (target under 5%), unknown payee {fact_cov['unknown_payee']}, "
+                   f"no area on purpose {fact_cov['no_area_on_purpose']}")
     out = dict(user=ctx.run.user_id, cutoff=ctx.run.data_cutoff, rules_version=R.r.get("version"),
                areas_version=areas_doc.get("version"),
                areas=entries, counts=dict(total=total, noise=len(noise), unmapped=len(unmapped), mapped=total - len(noise) - len(unmapped),
                                          adds_up=counted == total),
                rule_hits=dict(rule_hits), labels_no_rule_covers=label_gaps, unknown_areas_in_rules=dict(unknown_area),
-               known_gaps=known_gap_notes, report=report)
+               known_gaps=known_gap_notes, fact_coverage=fact_cov, report=report)
     ctx.put("area_map.json", out)
-    ctx.runs.put_text(ctx.key("area_map.txt"), render(ctx.run.user_id, ctx.run.data_cutoff, entries))
+    ctx.runs.put_text(ctx.key("area_map.txt"), render(ctx.run.user_id, ctx.run.data_cutoff, entries) + render_facts(fact_cov))
     ctx.trace.event(tool="step:area_discovery", report=report, adds_up=out["counts"]["adds_up"], rule_hits=dict(rule_hits),
-                    label_gaps=label_gaps)
+                    label_gaps=label_gaps, fact_coverage={k: v for k, v in (fact_cov or {}).items() if k != "rule_hits"})
     return dict(status="done", report=report)
