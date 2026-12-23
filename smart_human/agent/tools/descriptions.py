@@ -1,7 +1,7 @@
 """Shared tool descriptions (assets/tool_descriptions_v1.json).
 
 platform_seed, the OpenAPI generator and local Gemini function declarations all read this file, so Cursor and
-staging give the model the same tool text.
+staging give the model the same tool text. Each description states the input and output contract.
 """
 import json
 import os

@@ -15,6 +15,10 @@ def test_every_registry_tool_has_a_shared_description():
     for name, spec in reg.specs.items():
         assert spec.description == desc[name]
         assert len(spec.description) > 80
+        assert "In:" in spec.description, name
+        assert "Out:" in spec.description or "Out," in spec.description, name
+        for req in spec.params.get("required") or []:
+            assert req in spec.description, (name, req)
 
 
 def test_seed_and_local_declarations_use_the_same_text():

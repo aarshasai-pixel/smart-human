@@ -46,7 +46,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightContext",
         "summary": "Read this run in short before any other work",
-        "description": "Read this run in short before any other work. Returns context_id, data cut-off and send date (YYYY-MM-DD), missing and stale sources, a short current-state list, the areas that have data grouped for the investigator, areas with no data, and how many findings exist. Call it first on a platform step or when you need the run clock. It does not return raw messages, the full profile, or finding bodies. Do not call it to search evidence.",
+        "description": "Read this run in short before any other work. Call it first on a platform step or when you need the run clock. Do not call it to search evidence. In: none. Out: {context_id, status, data_cutoff (YYYY-MM-DD), send_date (YYYY-MM-DD), missing_sources[], stale_sources[], current_state[] (up to 12 clipped lines), current_state_more, areas_by_group {group: [{area, status, items}]}, no_data_areas[], findings (count), placeholders_in_use}. It does not return raw messages, the full profile, or finding bodies. Errors: {error, reason}.",
         "tags": [
           "context"
         ],
@@ -111,8 +111,8 @@ export const apiSpec = {
     "/v1/insight/profile/load": {
       "post": {
         "operationId": "insightLoadProfile",
-        "summary": "Load which profile this run uses: contract, built_at, window, whether the profile is newer than the cut-off, source f...",
-        "description": "Load which profile this run uses: contract, built_at, window, whether the profile is newer than the cut-off, source freshness, and the outline of every section with status. page_only true means only the rendered page exists: read it with t2_profile_page; t2_outline, t2_section and t2_fact are then unavailable. No profile means work from raw data with t1_*. data_sources reports where a stage user's tables came from, as counts. Do not treat not_built as 'there is nothing'. Do not cite values from this outline; cite fact: IDs from t2_fact or page:<key>#L<n> from t2_profile_page.",
+        "summary": "Load which profile this run uses",
+        "description": "Load which profile this run uses. Do not cite values from this outline; cite fact: IDs from t2_fact or page:<key>#L<n> from t2_profile_page. Do not treat not_built as 'there is nothing'. In: none. Out, structured profile: {profile {contract, built_at, window}, sections[{section, status, why, size, warnings}], data_cutoff, profile_after_cutoff, freshness, data_sources}. Out, page only: {profile: null, page_only: true, page_sections[], page_chars, reason, data_cutoff, freshness, missing_sources, data_sources}; then read with t2_profile_page; t2_outline, t2_section and t2_fact are unavailable. Out, no profile: {profile: null, reason, missing_sources, data_sources}; work from raw data with t1_*. data_sources reports where a stage user's tables came from, as counts. Errors: {error, reason}.",
         "tags": [
           "context"
         ],
@@ -177,8 +177,8 @@ export const apiSpec = {
     "/v1/insight/areas/brief": {
       "post": {
         "operationId": "insightAreaBrief",
-        "summary": "Start an area group or one area in a single call",
-        "description": "Start an area group or one area in a single call. Inputs: group (an investigator group from insight_context) or area (one area id). Returns, for each area with data: status, item counts, date range, senders, search words, profile facts, up to three samples read in full, coverage so far, findings in that area, and expert questions. Areas with no data are listed separately; record those as skipped. Use this at the start of area work, then search and read with t1_*. Do not treat samples as the full area. Do not call it with neither group nor area.",
+        "summary": "Start an area group or one area in a single call, then search and read with t1_*",
+        "description": "Start an area group or one area in a single call, then search and read with t1_*. Do not treat samples as the full area. Do not call it with neither group nor area. In: group (an investigator group from insight_context) or area (one area id). Out: {group, data_cutoff, areas[{area, status, items, with_amounts, date_range, senders, search_words, profile_facts, sample_ids, samples[{id, date, sender, text}] (up to 3, clipped), coverage, findings[{id, title, status}], expert_questions}], no_data_areas[], next}. Record no_data_areas as skipped. Errors: {error: missing_input|unknown_area|unknown_group, reason}.",
         "tags": [
           "context"
         ],
@@ -251,8 +251,8 @@ export const apiSpec = {
     "/v1/insight/investigator/brief": {
       "post": {
         "operationId": "insightInvestigatorBrief",
-        "summary": "The investigator's opening bundle: run_context, the area map (optionally one group plus unmapped), checker findings w...",
-        "description": "The investigator's opening bundle: run_context, the area map (optionally one group plus unmapped), checker findings with chk: IDs, and the profile outline. Optional input group. Use it when a session was not already given this bundle. It is large; do not call it every turn. Prefer insight_area_brief when you only need one group. On a page-only run, open truncated sections with t2_profile_page.",
+        "summary": "The investigator's opening bundle",
+        "description": "The investigator's opening bundle. Use it when a session was not already given this bundle. It is large; do not call it every turn. Prefer insight_area_brief when you only need one group. On a page-only run, open truncated sections with t2_profile_page. In: optional group. Out: {run_context {today, data_cutoff, send_date, context_id}, area_map, checker_findings[{id: chk:..., ...}], profile_outline, truncated[], profile_mode (structured|page_only|none), profile_how, must_read[]?, ledger?}. Errors: {error, reason}.",
         "tags": [
           "context"
         ],
@@ -322,7 +322,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightFinish",
         "summary": "End an investigation session",
-        "description": "End an investigation session. Inputs: scope (group:<group> for a propose session, finding:<id> for an investigation session, candidate:<id> for a deep session, or omit for the closing session), plus no_d4_reason and no_opportunity_reason only when the closing session truly found none. Code checks coverage of every has_signal area in scope, and on a full finish also loan_flow, cash_calendar, a D4 finding or no_d4_reason, and an opportunity or no_opportunity_reason. Returns finished or rejected with gates_failed. Call it only after the session's work is done. Do not call it to skip unread areas.",
+        "description": "End an investigation session. Call it only after the session's work is done. Do not call it to skip unread areas. In: scope (group:<group> for a propose session, finding:<id> for an investigation session, candidate:<id> for a deep session, or omit for the closing session); no_d4_reason and no_opportunity_reason only when the closing session truly found none. Code checks coverage of every has_signal area in scope, and on a full finish also loan_flow, cash_calendar, a D4 finding or no_d4_reason, and an opportunity or no_opportunity_reason. Out, success: {status: finished, scope, findings}. Out, rejected: {status: rejected, gates_failed[], open_areas[], findings}. Errors: {error, reason}.",
         "tags": [
           "findings"
         ],
@@ -406,8 +406,8 @@ export const apiSpec = {
     "/v1/insight/investigator/start": {
       "post": {
         "operationId": "insightInvestigateStart",
-        "summary": "Plan-only code step: queue the investigator for this context and return at once with job queued",
-        "description": "Plan-only code step: queue the investigator for this context and return at once with job queued. Agents must not call it. A second call while the context is already investigating returns already_investigating. It does not itself search data or write findings.",
+        "summary": "Plan-only code step: queue the investigator for this context and return at once",
+        "description": "Plan-only code step: queue the investigator for this context and return at once. Agents must not call it. It does not itself search data or write findings. In: none. Out: {context_id, job: queued}. A second call while the context is already investigating returns {error: already_investigating, reason}.",
         "tags": [
           "steps"
         ],
@@ -482,7 +482,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t1Facets",
         "summary": "See what is in the user's raw data before you know what to search for",
-        "description": "See what is in the user's raw data before you know what to search for. Required input by: one of sender, sender_type, msg_type, counterparty, entity, area, person, source, month. Optional filters: sources (sms, email, doc, bureau, app), sender, sender_type, msg_type, entity, counterparty, area, person (holder|family|unknown), date_from and date_to (YYYY-MM-DD, inclusive, on event_date), text_any, text_all, regex, amount_min and amount_max (parsed amounts, INR). top is how many values to show (default 30, max 200). Returns counts, a query_id, and a hint when a label is unknown. Call this first on a new area. Do not use it to read full message text; follow with t1_search and t1_get.",
+        "description": "See what is in the user's raw data before you know what to search for. Call this first on a new area. Do not use it to read full message text; follow with t1_search and t1_get. In: required by (source|sender|sender_type|msg_type|entity|counterparty|area|person|month). Optional filters: sources (sms|email|doc|bureau|app), sender, sender_type, msg_type, entity, counterparty, area, person (holder|family|unknown), date_from and date_to (YYYY-MM-DD, inclusive, on event_date), text_any[], text_all[], regex, amount_min and amount_max (parsed amounts, INR). top is how many values to show (default 30, max 200). Use sources, not source. Out: {total_items, by, values[{value, count}], other_count, multi_valued, query_id, hint?}. Errors: {error: bad_input|not_ready, reason}.",
         "tags": [
           "raw"
         ],
@@ -628,7 +628,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t1Search",
         "summary": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words",
-        "description": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words. Same filters as t1_facets. sort is date_asc (default) or date_desc. limit is page size (default 50, max 200). cursor is next_cursor from the previous page. Returns the true total_matched, one page of items with IDs and a text preview, next_cursor, and query_id. Search by labels and payees first, words second. Always read items that matter in full with t1_get before you judge them. Do not treat the preview as the full item. Do not invent IDs.",
+        "description": "Find raw items (SMS, email, document pages, credit-report records, app records) by labels and words. Search by labels and payees first, words second. Always read items that matter in full with t1_get before you judge them. Do not treat the preview as the full item. Do not invent IDs. In: same filters as t1_facets. sort is date_asc (default) or date_desc. limit is page size (default 50, max 200). cursor is next_cursor from the previous page. Out: {total_matched, items[{id, source, event_date, seen_date, sender, sender_type, msg_type, entity, counterparty, area, person, text (preview up to 600 chars), amounts, truncated, subject?, locked?}], next_cursor, query_id, note?, hint?}. next_cursor is empty on the last page. Errors: {error: bad_input|not_ready, reason}.",
         "tags": [
           "raw"
         ],
@@ -774,8 +774,8 @@ export const apiSpec = {
     "/v1/insight/raw/get": {
       "post": {
         "operationId": "t1Get",
-        "summary": "Read up to 50 raw items in full by ID (sms:, email:, doc:, bureau:, app:, txn:)",
-        "description": "Read up to 50 raw items in full by ID (sms:, email:, doc:, bureau:, app:, txn:). Required input ids. Returns the full masked items and any not_found IDs. Use this before citing an item, before dismissing an item, and when the auditor checks a claim. Do not pass more than 50 IDs. Do not call it with IDs you have not seen in a tool result.",
+        "summary": "Read up to 50 raw items in full by ID",
+        "description": "Read up to 50 raw items in full by ID. Use this before citing an item, before dismissing an item, and when the auditor checks a claim. Do not pass more than 50 IDs. Do not call it with IDs you have not seen in a tool result. In: required ids[] (sms:|email:|doc:|bureau:|app:|txn:). Out: {items[] (same fields as t1_search, full text, truncated false), not_found[], query_id}. Errors: {error: too_many|bad_input, reason}.",
         "tags": [
           "raw"
         ],
@@ -850,8 +850,8 @@ export const apiSpec = {
     "/v1/insight/raw/count": {
       "post": {
         "operationId": "t1Count",
-        "summary": "Count items under the same filters as t1_search, with a required one-sentence definition of what is counted",
-        "description": "Count items under the same filters as t1_search, with a required one-sentence definition of what is counted. Optional distinct_by: month, day, sender, counterparty, amount, or a regex with one capture group. cursor pages the ID list past 500. Returns count_id (cite this), the count, and the IDs counted. Every count in a finding must come from here or from a calculator. Do not count by eye from a search page. Do not omit definition.",
+        "summary": "Count items under the same filters as t1_search",
+        "description": "Count items under the same filters as t1_search. Every count in a finding must come from here or from a calculator. Do not count by eye from a search page. Do not omit definition. In: required definition (one sentence of what is counted). Optional distinct_by: month|day|sender|counterparty|amount, or a regex with one capture group. cursor pages the ID list past 500. Same filters as t1_facets. Out: {count_id, count, definition, distinct_by, filters, groups[{key, ids}], ids[] (this page, up to 500), total_items, next_cursor, query_id, hint?}. Cite count_id. Errors: {error: missing_input|bad_regex|bad_input, reason}.",
         "tags": [
           "raw"
         ],
@@ -1001,7 +1001,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t1Timeline",
         "summary": "How often matching items occur over time",
-        "description": "How often matching items occur over time. Same filters as t1_search. Required bucket: day, week or month. Returns periods with counts, summed amounts, sample IDs, and query_id. Use it for repeated charges, cut-offs, or missed payments. Do not use it as a substitute for t1_count when a finding states a count.",
+        "description": "How often matching items occur over time. Use it for repeated charges, cut-offs, or missed payments. Do not use it as a substitute for t1_count when a finding states a count. In: required bucket (day|week|month). Same filters as t1_facets. Out: {total_matched, bucket, rows[{period, count, sum_amount (INR), ids_sample[] (up to 5)}], query_id}. Errors: {error: bad_input|not_ready, reason}.",
         "tags": [
           "raw"
         ],
@@ -1142,8 +1142,8 @@ export const apiSpec = {
     "/v1/insight/profile/outline": {
       "post": {
         "operationId": "t2Outline",
-        "summary": "What is in the structured profile: each section with status, why, size and warnings",
-        "description": "What is in the structured profile: each section with status, why, size and warnings. not_built means the profile does not model that section; go to raw data. On a page-only run this tool is unavailable; use t2_profile_page. Call it to see which sections exist. Do not cite outline text as a fact ID.",
+        "summary": "What is in the structured profile",
+        "description": "What is in the structured profile. Call it to see which sections exist. Do not cite outline text as a fact ID. On a page-only run this tool is unavailable; use t2_profile_page. In: none. Out: {profile {contract, built_at, window}, sections[{section, status, why, size {chars, lists}, warnings[]}], query_id}. not_built means the profile does not model that section; go to raw data. Errors: {error: page_only|no_profile|profile_after_cutoff, reason}.",
         "tags": [
           "profile"
         ],
@@ -1209,7 +1209,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t2Section",
         "summary": "Read one structured profile section, or one part of it",
-        "description": "Read one structured profile section, or one part of it. Required section. Optional path (same syntax as fact IDs, e.g. loans[0]), offset, and limit (lists, up to 100). Anything over 12,000 characters returns too_large with sub-paths. Unavailable on a page-only run. Do not use this when only the rendered page exists.",
+        "description": "Read one structured profile section, or one part of it. Do not use this when only the rendered page exists. Unavailable on a page-only run. In: required section. Optional path (same syntax as fact IDs, e.g. loans[0]), offset, and limit (lists, default 20, max 100). Out: object {section, path, section_status, why, warnings, as_of, id, content, query_id}; list {..., id, total, offset, next_offset, items[{id, value}]}; too large {..., too_large: true, chars or total, note, sub_paths[] or item_sizes[]}. Anything over 12,000 characters returns too_large. Errors: {error: page_only|no_profile|profile_after_cutoff|not_found, reason}.",
         "tags": [
           "profile"
         ],
@@ -1290,8 +1290,8 @@ export const apiSpec = {
     "/v1/insight/profile/fact": {
       "post": {
         "operationId": "t2Fact",
-        "summary": "Exact structured profile values by fact ID (fact:<section>.<path>), up to 50",
-        "description": "Exact structured profile values by fact ID (fact:<section>.<path>), up to 50. Required fact_ids. Each value comes with as-of date, evidence IDs and warnings. Cite these IDs on profile-based claims when a structured profile exists. Unavailable on a page-only run. Do not invent fact IDs.",
+        "summary": "Exact structured profile values by fact ID",
+        "description": "Exact structured profile values by fact ID. Cite these IDs on profile-based claims when a structured profile exists. Unavailable on a page-only run. Do not invent fact IDs. In: required fact_ids[] (fact:<section>.<path>), up to 50. Out: {facts[{id, value, section, as_of, evidence[], section_status, warnings[]}], not_found[]}. Errors: {error: too_many|page_only|no_profile|profile_after_cutoff, reason}.",
         "tags": [
           "profile"
         ],
@@ -1365,8 +1365,8 @@ export const apiSpec = {
     "/v1/insight/profile/changes": {
       "post": {
         "operationId": "t2Changes",
-        "summary": "What changed in the profile since the previous run: changed, added, removed",
-        "description": "What changed in the profile since the previous run: changed, added, removed. Optional since: previous_run (default) or a stored run id. first_run on a user's first run. Use it on a daily or repeat run. Do not use it as the only source for a finding; confirm in raw data when the claim is about money or dates.",
+        "summary": "What changed in the profile since the previous run",
+        "description": "What changed in the profile since the previous run. Use it on a daily or repeat run. Do not use it as the only source for a finding; confirm in raw data when the claim is about money or dates. In: optional since: previous_run (default) or a stored run id. Out, first run: {first_run: true}. Out, later: {first_run: false, from, to, changed[{id, old, new}], added[{id, value}], removed[{id, side, value}]}. Errors: {error: page_only|no_profile|profile_after_cutoff, reason}.",
         "tags": [
           "profile"
         ],
@@ -1435,8 +1435,8 @@ export const apiSpec = {
     "/v1/insight/profile/memory": {
       "post": {
         "operationId": "t2Memory",
-        "summary": "What we have said to the user and what they told us: answers (verbatim), messages_sent, open_questions, follow_ups, f...",
-        "description": "What we have said to the user and what they told us: answers (verbatim), messages_sent, open_questions, follow_ups, feedback. Optional kinds: any of those names. The user's answer wins on meaning; the data wins on amounts and dates. Use it so a finding does not repeat a recent message or ignore an answer. Do not treat memory as raw evidence.",
+        "summary": "What we have said to the user and what they told us",
+        "description": "What we have said to the user and what they told us. The user's answer wins on meaning; the data wins on amounts and dates. Use it so a finding does not repeat a recent message or ignore an answer. Do not treat memory as raw evidence. In: optional kinds[] (answers|messages_sent|open_questions|follow_ups|feedback); default all. Out: an object keyed by those kind names, each a list of stored rows. Errors: {error: bad_input, reason}.",
         "tags": [
           "profile"
         ],
@@ -1508,8 +1508,8 @@ export const apiSpec = {
     "/v1/insight/profile/current-state": {
       "post": {
         "operationId": "t2CurrentState",
-        "summary": "What is true right now: account statuses, loans just closed, life changes, already said, data warnings",
-        "description": "What is true right now: account statuses, loans just closed, life changes, already said, data warnings. Each line has source and as-of. Every finding must respect it. Call it before proposing or auditing. Do not contradict a closed loan or a frozen account without new evidence.",
+        "summary": "What is true right now",
+        "description": "What is true right now. Every finding must respect it. Call it before proposing or auditing. Do not contradict a closed loan or a frozen account without new evidence. In: none. Out: {lines[{text, source, as_of, section}], sections[], as_of, overflow}. Errors: {error: not_ready, reason}.",
         "tags": [
           "profile"
         ],
@@ -1575,7 +1575,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t2ProfilePage",
         "summary": "The rendered profile page, whole or one ## section",
-        "description": "The rendered profile page, whole or one ## section. Optional section: number or title (e.g. '9' or the heading). Optional offset: character offset from a previous next_offset (default 0). A section returns numbered lines; cite a line as page:<key>#L<n>. A long section pages: follow next_offset. When a structured profile exists, prefer fact: IDs from t2_fact. On a page-only run this is the profile reader. Do not cite unnumbered page text.",
+        "description": "The rendered profile page, whole or one ## section. When a structured profile exists, prefer fact: IDs from t2_fact. On a page-only run this is the profile reader. Do not cite unnumbered page text. In: optional section (number or title, e.g. '9' or the heading); optional offset (character offset from a previous next_offset, default 0). Out, whole page: {page, truncated[], sections[{key, title, lines}], note, query_id}. Out, one section: {section, key, page (lines as 'L<n>| text'), total_chars, offset, next_offset, cite_as: page:<key>#L<n>, note, query_id}. Follow next_offset when it is not empty. Errors: {error: no_profile_page|not_found, reason}.",
         "tags": [
           "profile"
         ],
@@ -1649,7 +1649,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t3Calc",
         "summary": "Compute a derived number",
-        "description": "Compute a derived number. The model never does arithmetic. Required name (from t3_calc_list) and inputs as a JSON object or JSON string matching that calculator. Cited numbers are {value, source} where source is the item ID that states the number. A ledger filter is only for calculators whose inputs include filter. loan_flow takes from and to (YYYY-MM). cash_calendar takes month (YYYY-MM). Rates are yearly percents. Amounts are INR. Returns calc_id, result, formula, assumptions and warnings. Cite calc_id on derived claims. Do not invent inputs. Do not pass a filter to a calculator that does not take one.",
+        "description": "Compute a derived number. The model never does arithmetic. Call t3_calc_list first so the inputs match. Do not invent inputs. Do not pass a filter to a calculator that does not take one. In: required name (from t3_calc_list) and inputs (JSON object or JSON string matching that calculator). Cited numbers are {value, source} where source is the item ID that states the number. A ledger filter is only for calculators whose inputs include filter. loan_flow takes from and to (YYYY-MM). cash_calendar takes month (YYYY-MM). Rates are yearly percents. Amounts are INR. Out: {calc_id, calculator, version, status, inputs, result, formula, assumptions, warnings[], timing_view?}. Cite calc_id on derived claims. Errors: {error, reason} from the calculator.",
         "tags": [
           "calc"
         ],
@@ -1727,7 +1727,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t3CalcList",
         "summary": "Every calculator with its inputs, formula, assumptions and status",
-        "description": "Every calculator with its inputs, formula, assumptions and status. Call this before t3_calc so the inputs match. No arguments. Do not guess a calculator name.",
+        "description": "Every calculator with its inputs, formula, assumptions and status. Call this before t3_calc. Do not guess a calculator name. In: none. Out: {calculators[{name, version, status, answers, formula, assumptions, inputs}], input_kinds {cited, filter, param, list}}.",
         "tags": [
           "calc"
         ],
@@ -1793,7 +1793,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t3Get",
         "summary": "Read a stored calculator result by calc_id from this run",
-        "description": "Read a stored calculator result by calc_id from this run. Required calc_id. Use it to check a derived claim or to reuse a result. Do not recompute the number yourself.",
+        "description": "Read a stored calculator result by calc_id from this run. Use it to check a derived claim or to reuse a result. Do not recompute the number yourself. In: required calc_id. Out: the stored record {calc_id, calculator, version, status, inputs, result, formula, assumptions, warnings[]}. Errors: {error: not_found, reason}.",
         "tags": [
           "calc"
         ],
@@ -1864,8 +1864,8 @@ export const apiSpec = {
     "/v1/insight/reference/lookup": {
       "post": {
         "operationId": "t4Lookup",
-        "summary": "Look up outside knowledge with citations: a rule, eligibility, a price or plan, a product type, a regulator list, wha...",
-        "description": "Look up outside knowledge with citations: a rule, eligibility, a price or plan, a product type, a regulator list, what an institution is, or a rate. Required question and kind (rule|eligibility|price_or_plan|product_type|regulator_list|institution|rate). Optional entity and need. One precise question. Never put the user's data, account numbers, phones, emails or names in the question. Returns ref_id, status (found|unsure|not_found), and sentences with ref:...#sN IDs. Every knowledge claim must cite a usable sentence from a lookup whose status is found. Do not use this for the user's own transactions. Do not call it for facts already in the user's data.",
+        "summary": "Look up outside knowledge with citations",
+        "description": "Look up outside knowledge with citations. One precise question. Never put the user's data, account numbers, phones, emails or names in the question. Every knowledge claim must cite a usable sentence from a lookup whose status is found. Do not use this for the user's own transactions. Do not call it for facts already in the user's data. In: required question and kind (rule|eligibility|price_or_plan|product_type|regulator_list|institution|rate). Optional entity and need. Out: {ref_id, status (found|unsure|not_found), conflict, kind, question, entity, need, summary, sentences[{sid: ref:...#sN, text, citations[]}], unusable[], queries[], fetched_at, valid_until, cached}. Errors: {error: bad_input|personal_data_in_question|not_configured|search_failed, reason}.",
         "tags": [
           "reference"
         ],
@@ -1958,8 +1958,8 @@ export const apiSpec = {
     "/v1/insight/reference/get": {
       "post": {
         "operationId": "t4GetRef",
-        "summary": "Read a stored lookup (ref:...) or one sentence (ref:...#sN)",
-        "description": "Read a stored lookup (ref:...) or one sentence (ref:...#sN). Required ref_id. Use it to reopen a citation. Do not invent ref IDs.",
+        "summary": "Read a stored lookup or one sentence",
+        "description": "Read a stored lookup or one sentence. Use it to reopen a citation. Do not invent ref IDs. In: required ref_id (ref:... or ref:...#sN). Out, whole lookup: the stored lookup record. Out, one sentence: {sid, text, citations, ref_id, status, conflict, kind, valid_until}. Errors: {error: not_found, reason}.",
         "tags": [
           "reference"
         ],
@@ -2030,8 +2030,8 @@ export const apiSpec = {
     "/v1/insight/howto/find": {
       "post": {
         "operationId": "t5Find",
-        "summary": "Find approved how-to steps for a user action, by area and/or words (for example area mandates_subscriptions, words 'c...",
-        "description": "Find approved how-to steps for a user action, by area and/or words (for example area mandates_subscriptions, words 'cancel autopay'). Optional kind: portal|app|process. Any finding whose action has steps, an app path or a URL must cite a howto: id from here. Drafts are never returned. Do not write app paths from memory.",
+        "summary": "Find approved how-to steps for a user action",
+        "description": "Find approved how-to steps for a user action. Any finding whose action has steps, an app path or a URL must cite a howto: id from here. Drafts are never returned. Do not write app paths from memory. In: optional area, words, kind (portal|app|process). Out: {entries[] (approved how-to rows, including id, action, areas, steps, kind, stale), query_id, note?}. note appears when no approved entry matches. Errors: {error, reason}.",
         "tags": [
           "howto"
         ],
@@ -2107,7 +2107,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t5Get",
         "summary": "Read how-to entries by id, any status",
-        "description": "Read how-to entries by id, any status. Required ids. Use it to check a cited howto: ID. Do not cite a draft.",
+        "description": "Read how-to entries by id, any status. Use it to check a cited howto: ID. Do not cite a draft. In: required ids[]. Out: {entries[], not_found[]}. Errors: {error, reason}.",
         "tags": [
           "howto"
         ],
@@ -2182,7 +2182,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t5Propose",
         "summary": "Propose a draft how-to entry from an official source",
-        "description": "Propose a draft how-to entry from an official source. Required entry as a JSON object: action, areas, steps, fallback, expect, source {url, publisher, quote}, kind. It goes to people for review and cannot be cited until approved. Do not propose a how-to from memory or from a non-official page.",
+        "description": "Propose a draft how-to entry from an official source. It goes to people for review and cannot be cited until approved. Do not propose a how-to from memory or from a non-official page. In: required entry as a JSON object: action, areas, steps, fallback, expect, source {url, publisher, quote}, kind. Out: {stored: true, id, status: draft, note}. Errors: {error: missing_input|bad_input, reason}.",
         "tags": [
           "howto"
         ],
@@ -2264,7 +2264,7 @@ export const apiSpec = {
       "post": {
         "operationId": "t6ProposeFinding",
         "summary": "The only way a finding enters the run",
-        "description": "The only way a finding enters the run. Required: area, subject, person, depth, title, claims, produced_by. Optional: kind, money_at_stake, deadline, action, questions, related, finding_id. Each claim needs text, type (data|knowledge|derived), support IDs, as_of (YYYY-MM-DD). Support IDs: sms:, email:, doc:, bureau:, app:, txn:, fact:, page:<key>#L<n>, chk:, ref:...#sN, calc:, count:. In a propose or closing session the proposal is stored as a draft and code does not run the T6 checks. In an investigation session, pass finding_id to update that draft to proposed. On a platform one-area run with no session, code runs the exact checks (fields, IDs, numbers, money, knowledge, person, time, how-to, subject, card, repeats) and may reject with problems. kind question needs questions. action needs numbered steps unless kind is question. Do not add numbers that are not in the cited sources. Do not propose a repeat of the same issue.",
+        "description": "The only way a finding enters the run. Do not add numbers that are not in the cited sources. Do not propose a repeat of the same issue. In: required area, subject, person (holder|family|unknown), depth (D1|D2|D3|D4), title, claims[], produced_by. Optional kind (act|fix|save|check|question, or opportunity avoid|recover|switch|use_existing|claim|entitlement|protect), money_at_stake {amount, unit, period, source}, deadline {date, what, source}, action, questions[], related[], finding_id. Each claim needs text, type (data|knowledge|derived), support IDs, as_of (YYYY-MM-DD). Support IDs: sms:, email:, doc:, bureau:, app:, txn:, fact:, page:<key>#L<n>, chk:, ref:...#sN, calc:, count:. In a propose or closing session the proposal is stored as a draft and code does not run the T6 checks. In an investigation session, pass finding_id to update that draft to proposed. On a platform one-area run with no session, code runs the exact checks and may reject. kind question needs questions. action needs numbered steps unless kind is question. Out, stored: {status: draft|proposed, finding_id, insight_key, warnings[]}. Out, rejected: {status: rejected, problems[], checks_failed[], findings}. Errors: {error, reason}.",
         "tags": [
           "findings"
         ],
@@ -2535,7 +2535,7 @@ export const apiSpec = {
       "post": {
         "operationId": "recordCoverage",
         "summary": "Record what you did with an area",
-        "description": "Record what you did with an area. Required area and status: findings (with finding_ids for that area), nothing_found (with query_ids of the searches that targeted it, and when the area has items at least min(3, items) of those items read in full with t1_get, listed in dismissed as {id, reason} with reason promo|old_resolved|duplicate|not_users|informational|no_action), not_enough_data, or skipped (only for an area with no items). Every area on the map needs one row. Do not mark nothing_found from search snippets. Do not use skipped or not_enough_data when the area has items.",
+        "description": "Record what you did with an area. Every area on the map needs one row. Do not mark nothing_found from search snippets. Do not use skipped or not_enough_data when the area has items. In: required area and status (findings|nothing_found|not_enough_data|skipped). findings needs finding_ids for that area. nothing_found needs query_ids of the searches that targeted it, and when the area has items at least min(3, items) of those items read in full with t1_get, listed in dismissed as {id, reason} with reason promo|old_resolved|duplicate|not_users|informational|no_action. skipped is only for an area with no items. Optional note. Out: {recorded: true, area, status}. Errors: {error: missing_input|unknown_finding|bad_input|weak_check|not_read, reason}.",
         "tags": [
           "findings"
         ],
@@ -2653,7 +2653,7 @@ export const apiSpec = {
       "post": {
         "operationId": "getFinding",
         "summary": "Read one finding of this run by ID",
-        "description": "Read one finding of this run by ID. Required finding_id. Returns the stored finding, including claims, status and any verdict. Auditors and writers start here. Investigators use it to reopen a draft. Do not invent finding IDs.",
+        "description": "Read one finding of this run by ID. Auditors and writers start here. Investigators use it to reopen a draft. Do not invent finding IDs. In: required finding_id. Out: the stored finding, including claims, status, insight_key, and verification when an audit has run. Errors: {error: not_found, reason}.",
         "tags": [
           "findings"
         ],
@@ -2724,8 +2724,8 @@ export const apiSpec = {
     "/v1/insight/findings/list": {
       "post": {
         "operationId": "listFindings",
-        "summary": "This run's findings in short form: id, area, title, depth, status, verdict",
-        "description": "This run's findings in short form: id, area, title, depth, status, verdict. Optional status filter: proposed|passed|held|removed. Use it to see what already exists. Do not treat the short title as the full finding; open it with get_finding.",
+        "summary": "This run's findings in short form",
+        "description": "This run's findings in short form. Use it to see what already exists. Do not treat the short title as the full finding; open it with get_finding. In: optional status (proposed|passed|held|removed). Out: {findings[{finding_id, area, title, depth, status, verdict}], total}. Errors: {error, reason}.",
         "tags": [
           "findings"
         ],
@@ -2795,7 +2795,7 @@ export const apiSpec = {
       "post": {
         "operationId": "submitVerdict",
         "summary": "Auditor done tool: one verdict for the finding",
-        "description": "Auditor done tool: one verdict for the finding. Required finding_id, verdict (pass|fix|hold|remove), reason. Optional reason_code, fix, claims[] (index, result, severity, reason, checked_ids, rewrite), finding_checks[], checked_ids. Put only the enum token in verdict, result, severity and check: pass, not a JSON fragment. Call it exactly once after checking the cited records. Keep tool calls in reserve for this call. Do not end an audit on a text answer. Do not ask for the investigator transcript.",
+        "description": "Auditor done tool: one verdict for the finding. Call it exactly once after checking the cited records. Keep tool calls in reserve for this call. Do not end an audit on a text answer. Do not ask for the investigator transcript. Put only the enum token in verdict, result, severity and check. In: required finding_id, verdict (pass|fix|hold|remove), reason. Optional reason_code (hold: sensitive_topic|regulatory|person_unknown|evidence_conflict|needs_user_answer; remove: wrong_fact|not_this_user|already_told|not_material|unsafe_advice|stale), fix (required when verdict is fix), claims[] ({index, result: supported|partly|unsupported|contradicted, severity: none|LOW|MEDIUM|HIGH, reason, checked_ids[], rewrite}), finding_checks[] ({check: counter_evidence|who|time|current_state|fit|action|sensitive, result: ok|issue, severity, reason, checked_ids[]}), checked_ids[]. claims[] needs one entry per finding claim, indexes 0..n-1. A HIGH severity cannot pass. Out: {received: true, finding_id, status: passed|proposed|held|removed}. Errors: {error: bad_input|missing_input|claims_incomplete|high_needs_fix|unknown_id|not_found, reason}.",
         "tags": [
           "findings"
         ],
@@ -2970,7 +2970,7 @@ export const apiSpec = {
       "post": {
         "operationId": "submitMessage",
         "summary": "Writer done tool: the user-facing message",
-        "description": "Writer done tool: the user-facing message. Required text, hook, finding_ids, reply_brief. Optional question_ids, language, numbers_used ({value, source}), howto_ids. Code checks length limits and that every number is sourced. Call it once per finding. Do not invent numbers or how-to paths.",
+        "description": "Writer done tool: the user-facing message. Call it once per finding. Do not invent numbers or how-to paths. In: required text, hook, finding_ids[], reply_brief[] ({if, say}, 2 to 4 entries). Optional question_ids[], language, numbers_used[] ({value, source}), howto_ids[]. Code checks length limits, that the hook has no digits, and that every number in hook or text is in numbers_used with a source from the finding. Out: {received: true}. Errors: {error: missing_input|unknown_finding|message_refused, reason}.",
         "tags": [
           "findings"
         ],
@@ -3118,7 +3118,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightCoverage",
         "summary": "Plan-only step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches",
-        "description": "Plan-only step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches. Also returns findings count. Agents do not call this. Use the missing and weak lists only as a coverage report.",
+        "description": "Plan-only step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two searches. Agents do not call this. In: none. Out: {needed, covered, missing[], weak[], no_data_without_coverage, findings, next}.",
         "tags": [
           "steps"
         ],
@@ -3193,7 +3193,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightDedupeTier0",
         "summary": "Plan-only steps 7-8: link findings that share a key (related)",
-        "description": "Plan-only steps 7-8: link findings that share a key (related). Investigator sessions store the model's finding; the per-finding investigation and the auditor judge it. Returns counts. Agents do not call this.",
+        "description": "Plan-only steps 7-8: link findings that share a key (related). Investigator sessions store the model's finding; the per-finding investigation and the auditor judge it. Agents do not call this. In: none. Out: {findings, same_key_groups, held_by_tier0}.",
         "tags": [
           "steps"
         ],
@@ -3268,7 +3268,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightSafetyOrder",
         "summary": "Plan-only steps 10 and 12: order findings for review and write the review bundle",
-        "description": "Plan-only steps 10 and 12: order findings for review and write the review bundle. Safety rules are not built yet. Agents do not call this.",
+        "description": "Plan-only steps 10 and 12: order findings for review and write the review bundle. Safety rules are not built yet. Agents do not call this. In: none. Out: {for_review, passed, safety: not_built}.",
         "tags": [
           "steps"
         ],
@@ -3343,7 +3343,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightAuditSettle",
         "summary": "Plan-only, after one finding's audit: if that finding is still proposed with no verdict, hold it as audit_incomplete,...",
-        "description": "Plan-only, after one finding's audit: if that finding is still proposed with no verdict, hold it as audit_incomplete, then ask for review when every proposed finding has a verdict or a hold. Required finding_id. Agents do not call this. Do not skip it after an auditor step.",
+        "description": "Plan-only, after one finding's audit: if that finding is still proposed with no verdict, hold it as audit_incomplete, then ask for review when every proposed finding has a verdict or a hold. Agents do not call this. Do not skip it after an auditor step. In: required finding_id. Out: {finding_id, held[], review, proposed_not_audited}.",
         "tags": [
           "steps"
         ],
@@ -3424,7 +3424,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightClose",
         "summary": "Plan-only step 15: every area and finding is accounted for, costs are written, and the run goes to review",
-        "description": "Plan-only step 15: every area and finding is accounted for, costs are written, and the run goes to review. Holds any proposed finding that still has no verdict. Returns findings_ready, held, removed, didnt_finish. Agents do not call this.",
+        "description": "Plan-only step 15: every area and finding is accounted for, costs are written, and the run goes to review. Holds any proposed finding that still has no verdict. Agents do not call this. In: none. Out: {context_id, findings, findings_ready, proposed_not_audited, held, removed, areas_without_coverage, didnt_finish, status: in_review}.",
         "tags": [
           "steps"
         ],
@@ -3499,7 +3499,7 @@ export const apiSpec = {
       "post": {
         "operationId": "insightSend",
         "summary": "Plan-only step 14, after human review: send approved messages",
-        "description": "Plan-only step 14, after human review: send approved messages. Refuses while placeholder files are in use. The outbox is not built yet, so sent stays 0. Agents do not call this.",
+        "description": "Plan-only step 14, after human review: send approved messages. Refuses while placeholder files are in use. The outbox is not built yet, so sent stays 0. Agents do not call this. In: none. Out, blocked: {status: blocked, sent: 0, reason, placeholders[]}. Out, not built: {status: not_built, sent: 0, messages, reason}. Out, not ready: {error: not_ready, reason}.",
         "tags": [
           "steps"
         ],
