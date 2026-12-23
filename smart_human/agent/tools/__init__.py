@@ -8,6 +8,8 @@ def build_registry():
     reg = ToolRegistry()
     for mod in (t1_raw, t2_profile, t3_calc, t4_reference, t5_howto, t6_propose, runtime, insight):
         mod.register(reg)
+    from smart_human.agent.tools.descriptions import apply
+    apply(reg)
     return reg
 
 

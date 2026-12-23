@@ -15,7 +15,7 @@ import re
 
 from smart_human.agent.core import numbers
 from smart_human.agent.core.errors import ToolError
-from smart_human.agent.tools.base import I, L, O, S, schema
+from smart_human.agent.tools.base import I, L, O, S, clean_enum, schema
 from smart_human.agent.tools.resolve import resolve
 
 COVERAGE_STATUSES = ("findings", "nothing_found", "not_enough_data", "skipped")
@@ -151,7 +151,8 @@ def _weak_check(ctx, area, query_ids):
 
 
 def record_coverage(ctx, args):
-    area, status = args["area"], args["status"]
+    area, status = args["area"], clean_enum(args["status"], COVERAGE_STATUSES)
+    args = dict(args, status=status)
     if status not in COVERAGE_STATUSES:
         raise ToolError("bad_input", f"status must be one of {', '.join(COVERAGE_STATUSES)}")
     qs = list(args.get("query_ids") or [])
@@ -310,6 +311,32 @@ def _unknown_ids(ctx, ids):
 
 
 def submit_verdict(ctx, args):
+    args = dict(args)
+    args["verdict"] = clean_enum(args.get("verdict"), VERDICTS)
+    if args.get("reason_code"):
+        args["reason_code"] = clean_enum(args.get("reason_code"), HOLD_CODES + REMOVE_CODES)
+    claims = []
+    for row in args.get("claims") or []:
+        if isinstance(row, dict):
+            row = dict(row)
+            if row.get("result"):
+                row["result"] = clean_enum(row.get("result"), CLAIM_RESULTS)
+            if row.get("severity"):
+                row["severity"] = clean_enum(row.get("severity"), SEVERITIES)
+        claims.append(row)
+    args["claims"] = claims
+    checks = []
+    for row in args.get("finding_checks") or []:
+        if isinstance(row, dict):
+            row = dict(row)
+            if row.get("check"):
+                row["check"] = clean_enum(row.get("check"), FINDING_CHECKS)
+            if row.get("result"):
+                row["result"] = clean_enum(row.get("result"), CHECK_RESULTS)
+            if row.get("severity"):
+                row["severity"] = clean_enum(row.get("severity"), SEVERITIES)
+        checks.append(row)
+    args["finding_checks"] = checks
     if args["verdict"] not in VERDICTS:
         raise ToolError("bad_input", f"verdict must be one of {', '.join(VERDICTS)}")
     if args["verdict"] == "fix" and not str(args.get("fix") or "").strip():

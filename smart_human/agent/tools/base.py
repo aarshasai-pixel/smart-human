@@ -7,6 +7,7 @@ handler(ctx, args) -> dict, and the roles allowed to call it. The registry
     {error, reason} (tools never end the run), and logs one trace event with the IDs the result holds.
 Code steps call the same handlers through call(...), so the LLM and code share one path.
 """
+import re
 import time
 from dataclasses import dataclass
 
@@ -14,6 +15,21 @@ from smart_human.agent.core.errors import ToolError, tool_error
 
 ID_KEYS = ("id", "ids", "calc_id", "count_id", "ref_id", "finding_id", "candidate_id", "query_id", "sid", "fact_id")
 SCHEMA_KEEP = ("type", "description", "properties", "required", "items", "enum", "format", "nullable", "oneOf")
+_ENUM_JUNK = re.compile(r"[\u200b\u200c\u200d\ufeff]+")
+_ENUM_BREAK = set(",}]\"';: \n\t")
+
+
+def clean_enum(value, allowed):
+    """Keep a known enum token when the model appends JSON or zero-width junk to it."""
+    allowed = tuple(allowed)
+    s = _ENUM_JUNK.sub("", str(value or "")).strip()
+    if s in allowed:
+        return s
+    hits = [a for a in allowed if s.startswith(a) and (len(s) == len(a) or s[len(a)] in _ENUM_BREAK)]
+    if hits:
+        return max(hits, key=len)
+    tok = s.split(",")[0].strip()
+    return tok if tok in allowed else s
 
 
 @dataclass

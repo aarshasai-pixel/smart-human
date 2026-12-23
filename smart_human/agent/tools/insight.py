@@ -318,7 +318,8 @@ def close(ctx, args):
     cov = _coverage_by_area(ctx)
     have = {d.get("item") for d in ctx.run.didnt_finish}
     for e in am.get("areas") or []:
-        if e.get("status") != "no_data" and e["area"] not in cov and f"area:{e['area']}" not in have:
+        idle_derived = e.get("status") == "derived" and not e.get("has_signal")
+        if e.get("status") != "no_data" and not idle_derived and e["area"] not in cov and f"area:{e['area']}" not in have:
             ctx.run.didnt_finish.append(dict(item=f"area:{e['area']}", reason="no coverage recorded (its investigator step failed or ran out)"))
     for c in ctx.rows("candidates.jsonl"):
         cid = c.get("candidate_id")

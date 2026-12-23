@@ -151,4 +151,5 @@ class TraceEvent(_Obj):
     duration: float = 0.0
     error: str = ""
     at: str = ""
+    seq: int = 0
     detail: dict = field(default_factory=dict)

@@ -5,6 +5,8 @@ from tests.agent.conftest import call, ids_of
 def test_facets_and_true_totals(ctx, expected):
     r = call(ctx, "t1_facets", by="sender_type")
     assert r["query_id"].startswith("q:TEST01:")
+    by_sender = call(ctx, "t1_facets", by="sender")
+    assert by_sender["by"] == "sender" and by_sender["values"]
     s = call(ctx, "t1_search", text_any=["house id"], limit=5)
     assert s["total_matched"] == expected["govt_tax_bills"]
     assert len(s["items"]) == 5 and s["next_cursor"]
