@@ -68,6 +68,8 @@ ROUTES = (
     _r("insight_coverage", "insightCoverage", "steps/coverage", "steps", side_effect=True, cacheable=False, timeout_ms=30000, plan_only=True),
     _r("insight_dedupe_tier0", "insightDedupeTier0", "steps/dedupe", "steps", side_effect=True, cacheable=False, timeout_ms=60000, plan_only=True),
     _r("insight_safety_order", "insightSafetyOrder", "steps/safety", "steps", side_effect=True, cacheable=False, timeout_ms=60000, plan_only=True),
+    _r("insight_audit_settle", "insightAuditSettle", "steps/audit-settle", "steps", side_effect=True, cacheable=False,
+       timeout_ms=15000, plan_only=True),
     _r("insight_close", "insightClose", "steps/close", "steps", side_effect=True, cacheable=False, timeout_ms=30000, plan_only=True),
     _r("insight_send", "insightSend", "steps/send", "steps", side_effect=True, cacheable=False, timeout_ms=30000, plan_only=True),
 )

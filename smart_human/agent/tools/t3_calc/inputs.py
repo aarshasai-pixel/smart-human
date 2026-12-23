@@ -119,11 +119,18 @@ def check_inputs(ctx, calc, args):
                     raise Refuse("bad_input", f"{name}[{i}] must be an object")
                 one, r1 = {}, {}
                 for fname, fkind in s["item"].items():
-                    if fname not in el:
+                    raw = el.get(fname)
+                    # Models often send [{value, source}] instead of [{value: {value, source}}].
+                    if (fkind == "cited" and fname == "value"
+                            and not (isinstance(raw, dict) and "value" in raw and "source" in raw)
+                            and "value" in el and "source" in el):
+                        raw = dict(value=el["value"], source=el["source"])
+                    if raw in (None, "") and fname not in el:
                         raise Refuse("missing_input", f"{name}[{i}] needs {fname}")
                     if fkind == "cited":
-                        one[fname] = check_cited(ctx, f"{name}[{i}].{fname}", el[fname])
-                        r1[fname] = dict(value=one[fname], source=el[fname]["source"])
+                        one[fname] = check_cited(ctx, f"{name}[{i}].{fname}", raw)
+                        src = raw.get("source") if isinstance(raw, dict) else None
+                        r1[fname] = dict(value=one[fname], source=src)
                     else:
                         one[fname] = el[fname]
                         r1[fname] = el[fname]

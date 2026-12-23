@@ -50,7 +50,7 @@ def area_groups(ctx):
 
 
 def _coverage_by_area(ctx):
-    """Areas closed so far: a coverage row, or a finding that is not removed (the prompt closes an area by either)."""
+    """Areas closed so far: a coverage row, a finding that is not removed, or an open candidate (discovery)."""
     out = {}
     for r in ctx.rows("coverage.jsonl"):
         out[r["area"]] = r
@@ -58,6 +58,10 @@ def _coverage_by_area(ctx):
         a = f.get("area")
         if a and a not in out and f.get("status") != "removed":
             out[a] = dict(area=a, status="finding", finding_ids=[f.get("finding_id")], query_ids=[])
+    for c in ctx.rows("candidates.jsonl"):
+        a = c.get("area")
+        if a and a not in out and c.get("status") in ("open", "deepening", "proposed"):
+            out[a] = dict(area=a, status="candidates", finding_ids=[], candidate_ids=[c.get("candidate_id")], query_ids=[])
     # A partial area with no item at all (a needed source is missing and nothing else landed in it) has nothing to search:
     # close it here instead of spending a session on 20+ empty areas for a thin user.
     for e in (ctx.get("area_map.json") or {}).get("areas") or []:
@@ -217,33 +221,20 @@ def coverage_check(ctx, args):
 
 
 def dedupe_tier0(ctx, args):
-    from smart_human.agent.tools.resolve import resolve
-    from smart_human.agent.tools.t6_propose import checks as C
     rows = ctx.rows("findings.jsonl")
     by_key = {}
     for f in rows:
         if OPEN(f):
             by_key.setdefault(f.get("insight_key"), []).append(f["finding_id"])
     merge = {k: v for k, v in by_key.items() if len(v) > 1}
-    cache_d = {}
-
-    def cache(i):
-        if i not in cache_d:
-            cache_d[i] = resolve(ctx, i)
-        return cache_d[i]
-
     held = []
     for f in rows:
         if not OPEN(f):
             continue
-        problems = C.c2_ids(ctx, f, cache) + C.c3_numbers(ctx, f, cache)[0] + C.c7_time(ctx, f)
         related = sorted(set(f.get("related") or []) | {i for i in by_key.get(f.get("insight_key"), []) if i != f["finding_id"]})
-        if problems:
-            f = dict(f, status="held", status_reason="tier0: " + "; ".join(f"[check {p['check']}] {p['problem']}" for p in problems)[:500],
-                     related=related)
-            held.append(f["finding_id"])
-            ctx.replace_row("findings.jsonl", f)
-        elif related != list(f.get("related") or []):
+        # Investigator sessions store the model's finding; the per-finding investigation and the auditor judge it.
+        # Tier 0 only links findings that share a key.
+        if related != list(f.get("related") or []):
             ctx.replace_row("findings.jsonl", dict(f, related=related))
     rep = dict(findings=len(rows), same_key_groups=len(merge), merge_candidates=merge, held_by_tier0=held,
                note="dedupe links findings that share a key (related); merging them needs the dedupe spec")
@@ -270,6 +261,35 @@ def safety_order(ctx, args):
     return dict(for_review=len(rows), passed=sum(1 for f in rows if f.get("status") == "passed"), safety="not_built")
 
 
+def settle_audit(ctx, args):
+    """After one audit task: if the finding is still proposed with no verdict, hold it so review can close."""
+    fid = args.get("finding_id")
+    held = []
+    rows = ctx.rows("findings.jsonl")
+    todo = [f for f in rows if (not fid or f.get("finding_id") == fid)]
+    for f in todo:
+        if f.get("status") == "proposed" and not f.get("verification"):
+            held_row = dict(f, status="held", status_reason="audit_incomplete",
+                            verification=dict(verdict="hold", reason="audit ended with no verdict",
+                                              reason_code="evidence_conflict", step="audit_settle"))
+            ctx.replace_row("findings.jsonl", held_row)
+            held.append(f["finding_id"])
+            have = {d.get("item") for d in ctx.run.didnt_finish}
+            if f["finding_id"] not in have:
+                ctx.run.didnt_finish.append(dict(item=f["finding_id"], reason="audit ended with no verdict"))
+    if held:
+        ctx.save_run()
+    review = review_when_audited(ctx)
+    return dict(finding_id=fid or "", held=held, review=bool(review),
+                proposed_not_audited=sum(1 for f in ctx.rows("findings.jsonl")
+                                         if f.get("status") == "proposed" and not f.get("verification")))
+
+
+def settle_unaudited(ctx):
+    """Hold every proposed finding that still has no verdict, then ask for review if none remain."""
+    return settle_audit(ctx, {})
+
+
 def review_when_audited(ctx):
     """Called after every verdict. When no proposed finding is left without one, ask the platform to close the run for review.
     The review used to be sent in the same second as the audits, so it closed with every finding still unaudited. The request ID is
@@ -293,12 +313,19 @@ def review_when_audited(ctx):
 def close(ctx, args):
     from smart_human.agent.service import active
     from smart_human.agent.steps import s15_close
+    settle_unaudited(ctx)
     am = ctx.get("area_map.json") or {}
     cov = _coverage_by_area(ctx)
     have = {d.get("item") for d in ctx.run.didnt_finish}
     for e in am.get("areas") or []:
-        if e.get("status") != "no_data" and e["area"] not in cov and f"area:{e['area']}" not in have:
+        idle_derived = e.get("status") == "derived" and not e.get("has_signal")
+        if e.get("status") != "no_data" and not idle_derived and e["area"] not in cov and f"area:{e['area']}" not in have:
             ctx.run.didnt_finish.append(dict(item=f"area:{e['area']}", reason="no coverage recorded (its investigator step failed or ran out)"))
+    for c in ctx.rows("candidates.jsonl"):
+        cid = c.get("candidate_id")
+        if cid and cid not in have and c.get("status") in ("open", "deepening", "not_deepened"):
+            ctx.run.didnt_finish.append(dict(item=cid, reason=c.get("drop_reason") or c.get("status") or "candidate not investigated"))
+            have.add(cid)
     for f in ctx.rows("findings.jsonl"):
         if f.get("status") == "passed" and f["finding_id"] not in have:
             ctx.run.didnt_finish.append(dict(item=f["finding_id"], reason="passed the audit; waiting for human review and sending"))
@@ -490,6 +517,34 @@ def _area_searched(ctx, area, entry):
 def insight_finish(ctx, args):
     scope = args.get("scope") or ""
     group_only = str(scope).startswith("group:")
+    candidate_only = str(scope).startswith("candidate:")
+    finding_only = str(scope).startswith("finding:")
+    if finding_only:
+        fid = str(scope).split(":", 1)[1]
+        row = next((f for f in ctx.rows("findings.jsonl") if f.get("finding_id") == fid), None)
+        if not row:
+            return dict(status="rejected", gates_failed=[f"no finding {fid}"], open_areas=[],
+                        findings=len(ctx.rows("findings.jsonl")))
+        if row.get("status") not in ("proposed", "removed"):
+            return dict(status="rejected",
+                        gates_failed=["investigate the finding, then t6_propose_finding with its finding_id, or drop_finding"],
+                        open_areas=[], findings=len(ctx.rows("findings.jsonl")))
+        ctx.state["_finish_ok"] = True
+        ctx.put(f"finish/finding-{fid.replace(':', '-').replace('/', '-')}.json", dict(scope=scope, finding_id=fid))
+        return dict(status="finished", scope=scope, findings=len(ctx.rows("findings.jsonl")))
+    if candidate_only:
+        cid = str(scope).split(":", 1)[1]
+        row = next((c for c in ctx.rows("candidates.jsonl") if c.get("candidate_id") == cid), None)
+        if not row:
+            return dict(status="rejected", gates_failed=[f"no candidate {cid}"], open_areas=[],
+                        findings=len(ctx.rows("findings.jsonl")))
+        if row.get("status") not in ("proposed", "dropped"):
+            return dict(status="rejected",
+                        gates_failed=["propose the finding with t6_propose_finding, or drop_candidate with a reason"],
+                        open_areas=[], findings=len(ctx.rows("findings.jsonl")))
+        ctx.state["_finish_ok"] = True
+        ctx.put(f"finish/candidate-{cid.replace(':', '-').replace('/', '-')}.json", dict(scope=scope, candidate_id=cid))
+        return dict(status="finished", scope=scope, findings=len(ctx.rows("findings.jsonl")))
     areas = _scope_areas(ctx, scope)
     cov = _coverage_by_area(ctx)
     failed, open_areas = [], []
@@ -500,7 +555,7 @@ def insight_finish(ctx, args):
         if a not in cov:
             failed.append(f"I3: {a} has signal and no coverage row")
             open_areas.append(a)
-        elif cov[a].get("status") == "findings" and not (cov[a].get("finding_ids") or []):
+        elif cov[a].get("status") == "findings" and not (cov[a].get("finding_ids") or cov[a].get("candidate_ids") or []):
             failed.append(f"I3: {a} is marked findings with no finding IDs")
             open_areas.append(a)
         elif not _area_searched(ctx, a, e):
@@ -597,6 +652,9 @@ def register(reg):
              "finding; a finding that fails is held.", schema({}, []), llm=False)(dedupe_tier0)
     reg.tool("insight_safety_order", "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not "
              "built yet).", schema({}, []), llm=False)(safety_order)
+    reg.tool("insight_audit_settle", "After one finding's audit: if it is still proposed with no verdict, hold it as audit_incomplete, "
+             "then ask for review when every proposed finding has a verdict or a hold.",
+             schema(dict(finding_id=S()), ["finding_id"]), llm=False)(settle_audit)
     reg.tool("insight_close", "Step 15: every area and finding is accounted for (A8), costs are written and the run goes to review.",
              schema({}, []), llm=False)(close)
     reg.tool("insight_send", "Step 14, after review: send the approved messages. Refuses while placeholder files are in use; the "

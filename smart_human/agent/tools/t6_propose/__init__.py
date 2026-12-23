@@ -71,7 +71,31 @@ def warnings_for(ctx, f, key, warn):
     return w
 
 
+STORE_PHASES = ("propose", "investigate", "closing")
+
+
+def _store(ctx, f, status, finding_id=None, warnings=None, tier0=None):
+    """Write the model's finding. Investigator sessions store the standard structure as given."""
+    key = f"{f.get('area') or 'unmapped'}:{C.norm_subject(f.get('subject') or 'general')}"
+    fid = finding_id or ctx.counter.next("find")
+    w = list(warnings or [])
+    fd = Finding.from_dict(dict(f, finding_id=fid, insight_key=key, status=status, warnings=w))
+    if not fd.produced_by:
+        fd.produced_by = dict(step=ctx.trace.step)
+    row = fd.to_dict()
+    row["tier0"] = tier0 or dict(status="unchecked", warnings=w, checks=[])
+    if finding_id:
+        old = next((r for r in ctx.rows("findings.jsonl") if r.get("finding_id") == finding_id), None) or {}
+        row = dict(old, **row)
+        ctx.replace_row("findings.jsonl", row)
+    else:
+        ctx.append("findings.jsonl", row)
+    return dict(status=status, finding_id=fid, insight_key=key, warnings=w)
+
+
 def propose(ctx, args):
+    phase = ctx.state.get("_session_phase")
+    fid_in = str(args.get("finding_id") or ctx.state.get("_finding_id") or "").strip()
     f = normalise({k: v for k, v in args.items() if k not in ("finding_id", "insight_key", "verification", "status")},
                   step=ctx.trace.step)
     lim = ctx.limits("investigator").get("max_proposals", 80)
@@ -80,6 +104,20 @@ def propose(ctx, args):
     if n > lim:
         return dict(status="rejected", problems=["limit_reached"], checks_failed=[],
                     findings=len(ctx.rows("findings.jsonl")))
+    if phase in STORE_PHASES:
+        missing = [k for k in ("area", "title", "claims") if f.get(k) in (None, "", [], {})]
+        if missing:
+            return dict(status="rejected", problems=[f"standard finding needs {', '.join(missing)}"],
+                        checks_failed=[], findings=len(ctx.rows("findings.jsonl")))
+        if phase in ("propose", "closing"):
+            return _store(ctx, f, "draft")
+        if phase == "investigate" and fid_in:
+            have = next((r for r in ctx.rows("findings.jsonl") if r.get("finding_id") == fid_in), None)
+            if not have:
+                return dict(status="rejected", problems=[f"no finding {fid_in} to investigate"],
+                            checks_failed=[], findings=len(ctx.rows("findings.jsonl")))
+            return _store(ctx, f, "proposed", finding_id=fid_in)
+        return _store(ctx, f, "proposed")
     cache_d = {}
 
     def cache(i):
@@ -108,16 +146,13 @@ def propose(ctx, args):
                     checks_failed=sorted({p["check"] for p in problems}),
                     findings=len(ctx.rows("findings.jsonl")))
     key = f"{f['area']}:{C.norm_subject(f.get('subject') or 'general')}"
-    fid = ctx.counter.next("find")  # tagged per process in the HTTP service; a retried call is answered by its idempotency key
     w = warnings_for(ctx, f, key, warn)
-    fd = Finding.from_dict(dict(f, finding_id=fid, insight_key=key, status="proposed", warnings=w))
-    if not fd.produced_by:
-        fd.produced_by = dict(step=ctx.trace.step)
-    row = fd.to_dict()
-    row["tier0"] = dict(status="passed", warnings=w,
-                        checks=["fields", "ids", "numbers", "money", "knowledge", "person", "time", "howto", "subject"])
-    ctx.append("findings.jsonl", row)
-    return dict(status="proposed", finding_id=fid, insight_key=key, warnings=w)
+    out = _store(ctx, f, "proposed", finding_id=None, warnings=w,
+                 tier0=dict(status="passed", warnings=w,
+                            checks=["fields", "ids", "numbers", "money", "knowledge", "person", "time", "howto", "subject"]))
+    from smart_human.agent.tools.runtime import mark_candidate_proposed
+    mark_candidate_proposed(ctx, out["finding_id"])
+    return out
 
 
 CLAIM = O(dict(text=S("the facts, or why they matter; one or two sentences"), type=S("data | knowledge | derived"),
@@ -136,12 +171,13 @@ FINDING = dict(
     questions=L(O(dict(text=S(), why=S(), answers_expected=L(S())))),
     produced_by=dict(description="phase1..phase4, or {phase, checker, procedure}",
                      oneOf=[dict(type="string"), O(dict(phase=S(), checker=S(), procedure=S()))]),
-    related=L(S()))
+    related=L(S()),
+    finding_id=S("investigation only: the draft finding this session is updating"))
 
 
 def register(reg):
-    reg.tool("t6_propose_finding", "The only way to return a finding. Code checks it at once: fields, every cited ID exists, every number in "
-             "a claim is in that claim's cited sources, money at stake from a calc:, knowledge from a found reference whose quote supports it, "
-             "a question when the person is unknown, as_of dates, approved how-tos, the subject, a kind and numbered action steps (only a "
-             "question may have none), and no repeat of a stored finding. Rejections say what to fix; fix and resubmit.",
+    reg.tool("t6_propose_finding", "Return a finding in the standard structure, with evidence IDs on every claim. "
+             "In an investigator session the model proposal is stored as given: propose sessions write a draft, "
+             "and the investigation of that finding writes the proposed finding. "
+             "On a platform one-area run with no session, code still checks fields, IDs, numbers, money, person, time, how-tos, subject and repeats.",
              schema(FINDING, ["area", "subject", "person", "depth", "title", "claims", "produced_by"]), roles=("investigator",))(propose)

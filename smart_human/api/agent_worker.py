@@ -80,6 +80,15 @@ def run_investigate(svc, user, context_id):
             sent.append(dict(queued=True, intent="insight_review"))
         elif api:
             sent.append(send_request(api, user, body))
+    else:
+        prior = ctx.get("audits_queued.json") or {}
+        passes = int(prior.get("passes") or 0) + 1
+        ctx.put("audits_queued.json", dict(finding_ids=[f["finding_id"] for f in proposed], passes=passes))
+        leftover = [f for f in ctx.rows("findings.jsonl")
+                    if f.get("status") == "proposed" and not f.get("verification")]
+        # Second worker pass after audits were queued: hold findings that still have no verdict so review can close.
+        if passes >= 2 and leftover:
+            insight.settle_unaudited(ctx)
     return dict(status="ok", context_id=ctx.run.run_id, summary=summary, review=sent)
 
 

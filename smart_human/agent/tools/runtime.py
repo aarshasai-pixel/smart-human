@@ -2,6 +2,8 @@
 
   record_coverage  investigator: say what was done with an area (searched, nothing found, findings) - 00_SYSTEM §3.1
                    coverage check; the query IDs it cites must exist (they come from T1 results).
+  record_candidate investigator (discovery): store one issue to investigate deeply; not a finding.
+  drop_candidate   investigator (deep session): drop a candidate that does not hold up.
   get_finding      investigator / auditor / writer: read one finding of this run.
   submit_verdict   auditor: its done tool; stores the verdict on the finding and sets its status (pass -> passed,
                    fix -> proposed with the fix, hold -> held, remove -> removed). H14 adds claims, finding_checks
@@ -13,11 +15,12 @@ import re
 
 from smart_human.agent.core import numbers
 from smart_human.agent.core.errors import ToolError
-from smart_human.agent.tools.base import I, L, O, S, schema
+from smart_human.agent.tools.base import I, L, O, S, clean_enum, schema
 from smart_human.agent.tools.resolve import resolve
 
 COVERAGE_STATUSES = ("findings", "nothing_found", "not_enough_data", "skipped")
 DISMISS_REASONS = ("promo", "old_resolved", "duplicate", "not_users", "informational", "no_action")
+DROP_REASONS = ("not_supported", "duplicate", "promo", "ask_user")
 MIN_DISMISSED = 3   # items read in full (t1_get) before an area with items may be closed as nothing_found
 
 
@@ -148,7 +151,8 @@ def _weak_check(ctx, area, query_ids):
 
 
 def record_coverage(ctx, args):
-    area, status = args["area"], args["status"]
+    area, status = args["area"], clean_enum(args["status"], COVERAGE_STATUSES)
+    args = dict(args, status=status)
     if status not in COVERAGE_STATUSES:
         raise ToolError("bad_input", f"status must be one of {', '.join(COVERAGE_STATUSES)}")
     qs = list(args.get("query_ids") or [])
@@ -189,6 +193,89 @@ def record_coverage(ctx, args):
     return dict(recorded=True, area=area, status=status)
 
 
+def _area_ids(ctx):
+    am = ctx.get("area_map.json") or {}
+    if am.get("areas"):
+        return {a["area"] for a in am["areas"]} | {"unmapped"}
+    return {"unmapped"}
+
+
+def record_candidate(ctx, args):
+    """Discovery: store one issue for a later deep session. Not a finding."""
+    area = str(args.get("area") or "").strip()
+    issue = str(args.get("issue") or "").strip()
+    why = str(args.get("why") or "").strip()
+    subject = str(args.get("subject") or "general").strip() or "general"
+    evidence = [str(i) for i in (args.get("evidence_ids") or []) if i]
+    if not area:
+        raise ToolError("missing_input", "area is required")
+    if area not in _area_ids(ctx):
+        raise ToolError("bad_input", f"area {area!r} is not on this run's area map")
+    if not issue:
+        raise ToolError("missing_input", "issue is required: one line saying what may be worth telling the user")
+    if not why:
+        raise ToolError("missing_input", "why is required: why this may matter to the user")
+    if not evidence:
+        raise ToolError("missing_input", "evidence_ids is required: the items you already read with t1_get, or page: lines")
+    bad = _unknown_ids(ctx, evidence)
+    if bad:
+        raise ToolError("unknown_id", f"these evidence IDs do not exist: {', '.join(bad[:10])}")
+    cid = ctx.counter.next("cand")
+    row = dict(candidate_id=cid, area=area, subject=subject, issue=issue, why=why, evidence_ids=evidence,
+               checker=str(args.get("checker") or ""), status="open", session=ctx.state.get("_session_name") or "",
+               step=ctx.trace.step)
+    ctx.append("candidates.jsonl", row)
+    return dict(recorded=True, candidate_id=cid, area=area, status="open")
+
+
+def drop_candidate(ctx, args):
+    cid = str(args.get("candidate_id") or "").strip()
+    reason = str(args.get("reason") or "").strip()
+    if reason not in DROP_REASONS:
+        raise ToolError("bad_input", f"reason must be one of {', '.join(DROP_REASONS)}")
+    row = next((c for c in ctx.rows("candidates.jsonl") if c.get("candidate_id") == cid), None)
+    if not row:
+        raise ToolError("not_found", f"no candidate {cid} in this run")
+    if row.get("status") not in ("open", "deepening"):
+        raise ToolError("bad_input", f"candidate {cid} is already {row.get('status')}")
+    row = dict(row, status="dropped", drop_reason=reason, drop_note=str(args.get("note") or ""))
+    ctx.replace_row("candidates.jsonl", row)
+    have = {d.get("item") for d in ctx.run.didnt_finish}
+    if cid not in have:
+        ctx.run.didnt_finish.append(dict(item=cid, reason=f"candidate dropped: {reason}"))
+        ctx.save_run()
+    return dict(dropped=True, candidate_id=cid, reason=reason)
+
+
+def mark_candidate_proposed(ctx, finding_id):
+    cid = ctx.state.get("_candidate_id")
+    if not cid:
+        return
+    row = next((c for c in ctx.rows("candidates.jsonl") if c.get("candidate_id") == cid), None)
+    if not row:
+        return
+    ctx.replace_row("candidates.jsonl", dict(row, status="proposed", finding_id=finding_id))
+
+
+def drop_finding(ctx, args):
+    fid = str(args.get("finding_id") or ctx.state.get("_finding_id") or "").strip()
+    reason = str(args.get("reason") or "").strip()
+    if reason not in DROP_REASONS:
+        raise ToolError("bad_input", f"reason must be one of {', '.join(DROP_REASONS)}")
+    row = next((f for f in ctx.rows("findings.jsonl") if f.get("finding_id") == fid), None)
+    if not row:
+        raise ToolError("not_found", f"no finding {fid} in this run")
+    if row.get("status") not in ("draft", "proposed"):
+        raise ToolError("bad_input", f"finding {fid} is already {row.get('status')}")
+    ctx.replace_row("findings.jsonl", dict(row, status="removed", status_reason=reason,
+                                           drop_note=str(args.get("note") or "")))
+    have = {d.get("item") for d in ctx.run.didnt_finish}
+    if fid not in have:
+        ctx.run.didnt_finish.append(dict(item=fid, reason=f"finding dropped: {reason}"))
+        ctx.save_run()
+    return dict(dropped=True, finding_id=fid, reason=reason)
+
+
 def get_finding(ctx, args):
     fid = args["finding_id"]
     f = next((r for r in ctx.rows("findings.jsonl") if r.get("finding_id") == fid), None)
@@ -224,6 +311,32 @@ def _unknown_ids(ctx, ids):
 
 
 def submit_verdict(ctx, args):
+    args = dict(args)
+    args["verdict"] = clean_enum(args.get("verdict"), VERDICTS)
+    if args.get("reason_code"):
+        args["reason_code"] = clean_enum(args.get("reason_code"), HOLD_CODES + REMOVE_CODES)
+    claims = []
+    for row in args.get("claims") or []:
+        if isinstance(row, dict):
+            row = dict(row)
+            if row.get("result"):
+                row["result"] = clean_enum(row.get("result"), CLAIM_RESULTS)
+            if row.get("severity"):
+                row["severity"] = clean_enum(row.get("severity"), SEVERITIES)
+        claims.append(row)
+    args["claims"] = claims
+    checks = []
+    for row in args.get("finding_checks") or []:
+        if isinstance(row, dict):
+            row = dict(row)
+            if row.get("check"):
+                row["check"] = clean_enum(row.get("check"), FINDING_CHECKS)
+            if row.get("result"):
+                row["result"] = clean_enum(row.get("result"), CHECK_RESULTS)
+            if row.get("severity"):
+                row["severity"] = clean_enum(row.get("severity"), SEVERITIES)
+        checks.append(row)
+    args["finding_checks"] = checks
     if args["verdict"] not in VERDICTS:
         raise ToolError("bad_input", f"verdict must be one of {', '.join(VERDICTS)}")
     if args["verdict"] == "fix" and not str(args.get("fix") or "").strip():
@@ -435,6 +548,21 @@ def register(reg):
                          dismissed=L(O(dict(id=S("an item ID read with t1_get"), reason=S(" | ".join(DISMISS_REASONS)))),
                                      "items looked at and why none is worth telling the user")),
                     ["area", "status"]), roles=("investigator",))(record_coverage)
+    reg.tool("record_candidate", "Discovery only: store one issue that may be worth telling the user. This is not a finding. "
+             "Give the area, subject, a one-line issue, why it may matter, and the evidence IDs you already read. "
+             "A later deep session investigates it and proposes the finding.",
+             schema(dict(area=S(), subject=S("copied from a tool result, or general"), issue=S("one line"),
+                         why=S("why this may matter"), evidence_ids=L(S(), "IDs already read"),
+                         checker=S("optional checker finding ID")),
+                    ["area", "issue", "why", "evidence_ids"]), roles=("investigator",))(record_candidate)
+    reg.tool("drop_candidate", "Deep session: drop this candidate when the evidence does not support a finding. "
+             "reason is not_supported, duplicate, promo or ask_user.",
+             schema(dict(candidate_id=S(), reason=S(" | ".join(DROP_REASONS)), note=S()),
+                    ["candidate_id", "reason"]), roles=("investigator",))(drop_candidate)
+    reg.tool("drop_finding", "Investigation session: drop this finding when the evidence does not support it. "
+             "reason is not_supported, duplicate, promo or ask_user.",
+             schema(dict(finding_id=S(), reason=S(" | ".join(DROP_REASONS)), note=S()),
+                    ["finding_id", "reason"]), roles=("investigator",))(drop_finding)
     reg.tool("get_finding", "Read one finding of this run by its ID.", schema(dict(finding_id=S()), ["finding_id"]),
              roles=("investigator", "auditor", "writer"))(get_finding)
     claim = O(dict(index=I("0-based index of the finding claim"), result=S(" | ".join(CLAIM_RESULTS)),

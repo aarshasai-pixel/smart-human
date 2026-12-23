@@ -39,3 +39,9 @@ class Provider:
 
     def search(self, system, question, model=None, thinking="low"):
         raise NotImplementedError
+
+
+def total_tokens(usage):
+    """Billed tokens: input + output + thinking. Cached tokens are part of input, so they are not added again."""
+    u = usage or {}
+    return int(sum(u.get(k) or 0 for k in ("input", "output", "thoughts")))

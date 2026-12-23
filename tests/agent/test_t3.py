@@ -31,6 +31,15 @@ def test_sum_evidence_by_filter(ctx, expected):
     assert abs(r["result"]["total"] - sum(expected["hospital_amounts"])) < 0.5
 
 
+def test_sum_evidence_accepts_flat_cited_values(ctx, expected):
+    ids = ids_of(ctx, text_any=["avl bal"])
+    bal = expected["balance"]
+    nested = calc(ctx, "sum_evidence", values=[dict(value=dict(value=bal, source=ids[0]))])
+    flat = calc(ctx, "sum_evidence", values=[dict(value=bal, source=ids[0])])
+    assert nested.get("calc_id", "").startswith("calc:") and flat.get("calc_id", "").startswith("calc:")
+    assert abs(flat["result"]["total"] - nested["result"]["total"]) < 0.5
+
+
 def test_short_loan_cost(ctx, expected):
     em = ids_of(ctx, text_any=["your loan of rs.25,500"])[0]
     sl = expected["short_loan"]

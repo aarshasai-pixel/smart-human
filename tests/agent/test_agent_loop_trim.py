@@ -24,3 +24,12 @@ def test_trim_keeps_one_stub_per_parallel_tool_result():
         nxt = contents[i + 1] if i + 1 < len(contents) else {}
         responses = [p for p in (nxt.get("parts") or []) if p.get("functionResponse")]
         assert len(responses) == len(calls), (i, len(calls), len(responses))
+
+
+def test_contents_never_sends_an_empty_parts_list():
+    msgs = [dict(role="user", text="start"),
+            dict(role="model", text="", calls=[], raw=dict(role="model", parts=[])),
+            dict(role="user", text="continue")]
+    contents = GeminiProvider.contents(msgs)
+    assert all(turn.get("parts") for turn in contents)
+    assert contents[1]["parts"] == [{"text": ""}]

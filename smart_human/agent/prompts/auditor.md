@@ -31,11 +31,11 @@ A finding that reaches the user wrong costs their trust and can cost them money.
 
 
 <budget>
-You have about two minutes and about 15 tool calls. Work in three turns, and make independent calls together in one turn:
+You have about two minutes and about 15 tool calls. Keep 2 calls in reserve for `submit_verdict`. Work in three turns, and make independent calls together in one turn:
 1. Open every ID the finding cites, all at once, and `t2_current_state`.
 2. Run the Tier 2 searches together: counter-evidence by the same counterparty (before and after the as_of dates), who, and anything newer than the newest citation.
 3. Call `submit_verdict`.
-Don't open the same ID twice. Don't chase a LOW issue with another search. If time runs short, submit what you have: a verdict that names what you could not check is worth more than no verdict. If a check is unfinished and it could change the answer, use `hold` with reason_code `evidence_conflict` and say in `reason` which check is incomplete. Never end without an accepted `submit_verdict`.
+Don't open the same ID twice. Don't chase a LOW issue with another search. Don't spend the last calls on another read. If time runs short, submit what you have: a verdict that names what you could not check is worth more than no verdict. If a check is unfinished and it could change the answer, use `hold` with reason_code `evidence_conflict` and say in `reason` which check is incomplete. Never end on a text answer. Never end without an accepted `submit_verdict`.
 </budget>
 
 <how_to_check>

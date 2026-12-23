@@ -2,7 +2,7 @@
 §9; NEXT_STEPS.md O4-O5).
 
     python -m smart_human.agent.platform_seed --dry-run                       print every body, write nothing
-    python -m smart_human.agent.platform_seed --api https://<af-api> --model gemini-2.5-flash
+    python -m smart_human.agent.platform_seed --api https://<af-api> --model gemini-3.1-flash-lite
 
 What it writes, in reference order (POST, or PUT when the row exists, so it can run again after an edit):
   templates  insight_safe (SAFE), insight_probe_done, insight_run_done, insight_send_done (RESPONSE)
@@ -51,7 +51,8 @@ COVERAGE_SCOPE = (
     "those, and end each with record_coverage.")
 AUDITOR_SCOPE = (
     "\n\nOn this platform: your step params name one finding_id. Read it with get_finding, audit that finding on its own "
-    "with the cited records, and call submit_verdict exactly once. Never ask for the investigator transcript.")
+    "with the cited records, and call submit_verdict exactly once. Keep 2 tool calls in reserve for submit_verdict. "
+    "If a check is unfinished, hold with evidence_conflict. Never end on a text answer. Never ask for the investigator transcript.")
 WRITER_SCOPE = (
     "\n\nOn this platform: your step params name one finding_id. Read it with get_finding and call submit_message once "
     "for that finding.")
@@ -107,12 +108,17 @@ def templates():
 
 
 def tools(spec):
+    from smart_human.agent.tools.descriptions import load
+    descriptions = load()
     out = []
     for path, item in spec["paths"].items():
         op = item["post"]
         x = op["x-agent-platform"]
+        text = descriptions.get(x["toolId"])
+        if not text:
+            raise SeedError(f"no tool description for {x['toolId']} in tool_descriptions_v1.json")
         out.append(dict(toolId=x["toolId"], source=dict(package=PACKAGE, apiVersion="v1", operationId=op["operationId"]),
-                        description=None, requiresApproval=False, approvalTemplateId=None, timeoutMs=x["timeoutMs"],
+                        description=text, requiresApproval=False, approvalTemplateId=None, timeoutMs=x["timeoutMs"],
                         cacheable=x["cacheable"], sideEffect=x["sideEffect"]))
     return out
 
@@ -125,8 +131,8 @@ def agents(assets, model):
     rows, skipped = [agent("profile_explainer", PROFILE_EXPLAINER, PROFILE_TOOLS, None)], []
     roles = assets.json("roles.toml")
     for aid, role, suffix, tool_ids, thinking in (
-            ("area_investigator", "investigator", INVESTIGATOR_SCOPE, INVESTIGATOR_TOOLS, "low"),
-            ("coverage_fill", "investigator", COVERAGE_SCOPE, INVESTIGATOR_TOOLS, "low"),
+            ("area_investigator", "investigator", INVESTIGATOR_SCOPE, INVESTIGATOR_TOOLS, "medium"),
+            ("coverage_fill", "investigator", COVERAGE_SCOPE, INVESTIGATOR_TOOLS, "medium"),
             ("finding_auditor", "auditor", AUDITOR_SCOPE, list(roles["auditor"]["tools"]), "medium"),
             ("insight_writer", "writer", WRITER_SCOPE, list(roles["writer"]["tools"]), "low")):
         if assets.prompt_is_placeholder(role):
@@ -136,8 +142,11 @@ def agents(assets, model):
     return rows, skipped
 
 
-def step(sid, kind, target, depends=(), optional=True, **params):
-    return dict(id=sid, type=kind, target=target, dependsOn=list(depends), optional=optional, params=params)
+def step(sid, kind, target, depends=(), optional=True, policy=None, **params):
+    row = dict(id=sid, type=kind, target=target, dependsOn=list(depends), optional=optional, params=params)
+    if policy:
+        row["policy"] = policy
+    return row
 
 
 def ctx_param():
@@ -171,8 +180,11 @@ def intents(groups, have_agents=None):
                      **{"body._step": "area_investigator"})], None, 600),
         intent("insight_audit_finding", "Audit one finding of a prepared insight context",
                [step("s1", "TOOL", "get_finding", optional=False, **ctx_param(), **{"body.finding_id": "{inputs.finding_id}"}),
-                step("s2", "AGENT", "finding_auditor", ["s1"], optional=False, finding_id="{inputs.finding_id}",
-                     **{"body._step": "finding_auditor"})], None, 300),
+                step("s2", "AGENT", "finding_auditor", ["s1"], optional=True, finding_id="{inputs.finding_id}",
+                     policy=dict(maxToolCalls=40, maxTurns=40, tokenBudget=400000, stepTimeoutMs=180000),
+                     **{"body._step": "finding_auditor"}),
+                step("s3", "TOOL", "insight_audit_settle", ["s1", "s2"], optional=False, **ctx_param(),
+                     **{"body.finding_id": "{inputs.finding_id}"})], None, 600),
         intent("insight_write_message", "Write the message for one passed finding of a prepared insight context",
                [step("s1", "TOOL", "get_finding", optional=False, **ctx_param(), **{"body.finding_id": "{inputs.finding_id}"}),
                 step("s2", "AGENT", "insight_writer", ["s1"], optional=False, finding_id="{inputs.finding_id}",
@@ -255,7 +267,7 @@ class Api:
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Register the insight agent's tools, agents, templates, intents and client in agent-platform.")
     ap.add_argument("--api", help="agent-platform API base URL (staging)")
-    ap.add_argument("--model", default="gemini-2.5-flash", help="modelId every agent uses; must exist in the platform")
+    ap.add_argument("--model", default="gemini-3.1-flash-lite", help="modelId every agent uses; must exist in the platform")
     ap.add_argument("--response-topic", default=None, help="Kafka topic for the client's responses (none: HTTP only)")
     ap.add_argument("--token", default=os.environ.get("AF_TOKEN"), help="bearer token, if the config API needs one (or AF_TOKEN)")
     ap.add_argument("--dry-run", action="store_true", help="print the bodies, write nothing")

@@ -19,11 +19,12 @@ def test_seed_rows_pass_the_platform_write_checks():
     rows, skipped = plan("gemini-2.5-flash", None)
     by = rows_by(rows)
     tools, agents, intents, templates = by["tools"], by.get("agents", {}), by["intents"], by["templates"]
-    assert len(tools) == len(ROUTES) == 37
+    assert len(tools) == len(ROUTES) == 38
     for t in tools.values():
         assert not (t["sideEffect"] and t["cacheable"]), t["toolId"]                 # validateTool
         assert t["source"]["package"] == "@arthvit/smart-human-client" and t["source"]["apiVersion"] == "v1"
         assert 100 <= t["timeoutMs"] <= 60000 and t["requiresApproval"] is False
+        assert isinstance(t["description"], str) and len(t["description"]) > 80
     for a in agents.values():
         assert set(a["toolIds"]) <= set(tools), a["agentId"]                          # unknownIds
     for i in intents.values():
@@ -73,7 +74,7 @@ def test_proposed_auditor_and_writer_prompts_are_seeded():
 
 def test_published_spec_has_every_operation():
     spec = load_published_spec()
-    assert spec["info"]["version"] == "0.4.0"
+    assert spec["info"]["version"] == "0.5.0"
 
 
 def test_with_real_prompts_every_intent_is_written(tmp_path):
@@ -91,5 +92,14 @@ def test_with_real_prompts_every_intent_is_written(tmp_path):
     required = [s["id"] for s in run["planSteps"] if not s["optional"]]
     assert required == ["s1", "s2"]
     assert by["agents"]["area_investigator"]["instructions"].startswith("You are the investigator")
+    assert by["agents"]["area_investigator"]["thinking"] == "medium"
+    assert by["agents"]["finding_auditor"]["thinking"] == "medium"
     review = by["intents"]["insight_review"]
     assert review["planSteps"][-1]["target"] == "insight_close"
+    audit = by["intents"]["insight_audit_finding"]
+    s2 = next(s for s in audit["planSteps"] if s["id"] == "s2")
+    s3 = next(s for s in audit["planSteps"] if s["id"] == "s3")
+    assert s2["optional"] is True
+    assert s2["policy"] == dict(maxToolCalls=40, maxTurns=40, tokenBudget=400000, stepTimeoutMs=180000)
+    assert s3["target"] == "insight_audit_settle" and s3["dependsOn"] == ["s1", "s2"]
+    assert audit["timeoutSeconds"] == 600

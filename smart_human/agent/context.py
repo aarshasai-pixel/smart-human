@@ -30,7 +30,7 @@ from smart_human.agent.core.mask import Masker
 from smart_human.agent.core.trace import Trace
 from smart_human.agent.model import ids
 
-KEYED = {"findings.jsonl": "finding_id", "coverage.jsonl": "area"}
+KEYED = {"findings.jsonl": "finding_id", "coverage.jsonl": "area", "candidates.jsonl": "candidate_id"}
 T1_FILE = "t1_index.sqlite"
 
 
@@ -99,6 +99,7 @@ class RunContext:
         self.counter = ids.Counter(run.run_id, run.user_id, counter_state, tag=uuid.uuid4().hex[:6] if sharded else "")
         self.state = {}
         self._t1 = self._t2 = self._masker = None
+        self._shard_rows = {}  # file name -> {shard key: row}; later rows() downloads only new keys
 
     # ---------------------------------------------------------------- run files
     def key(self, name):
@@ -119,15 +120,32 @@ class RunContext:
 
     def append(self, name, row):
         if self.sharded:
-            self.runs.put_json(self._shard(name, row), row)
+            key = self._shard(name, row)
+            self.runs.put_json(key, row)
+            self._shard_rows.setdefault(name, {})[key] = row
         else:
             self.runs.append_jsonl(self.key(name), row)
 
+    def _sharded_rows(self, name):
+        cache = self._shard_rows.setdefault(name, {})
+        shards = self.runs.list(self.key(f"{name}.d/"))
+        live = set(shards)
+        for gone in [k for k in cache if k not in live]:
+            cache.pop(gone, None)
+        out = []
+        for k in shards:
+            if k not in cache:
+                row = self.runs.get_json(k)
+                if row:
+                    cache[k] = row
+            if cache.get(k):
+                out.append(cache[k])
+        return shards, out
+
     def rows(self, name):
         out = self.runs.read_jsonl(self.key(name))
-        shards = self.runs.list(self.key(f"{name}.d/"))
-        if shards:
-            out += [self.runs.get_json(k) for k in shards]
+        shards, shard_rows = self._sharded_rows(name)
+        out += shard_rows
         k = KEYED.get(name)
         if k and name != "coverage.jsonl" and shards:  # a keyed row stored twice: the later copy wins, first position kept
             seen = {}
@@ -139,15 +157,18 @@ class RunContext:
     def write_rows(self, name, rows):
         if self.sharded and name in KEYED:
             keep = set()
+            cache = {}
             for r in rows:
                 key = self._shard(name, r)
                 self.runs.put_json(key, r)
                 keep.add(key)
+                cache[key] = r
             for key in self.runs.list(self.key(f"{name}.d/")):
                 if key not in keep:
                     self.runs.delete(key)
             if self.runs.exists(self.key(name)):
                 self.runs.delete(self.key(name))
+            self._shard_rows[name] = cache
             return
         old = self.runs.list(self.key(f"{name}.d/"))
         self.runs.write_jsonl(self.key(name), rows)
@@ -158,7 +179,9 @@ class RunContext:
         """Store a changed row of a keyed file (a finding with a new status) in place of the old one."""
         k = KEYED[name]
         if self.sharded:
-            self.runs.put_json(self._shard(name, row), row)
+            key = self._shard(name, row)
+            self.runs.put_json(key, row)
+            self._shard_rows.setdefault(name, {})[key] = row
             return
         rows = self.rows(name)
         self.write_rows(name, [row if r.get(k) == row.get(k) else r for r in rows])

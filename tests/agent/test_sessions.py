@@ -27,7 +27,9 @@ def test_session_bundle_has_numbered_profile_and_its_areas(ctx):
     name, scope, areas = s5.plan(ctx)[0]
     b = json.loads(s5.session_text(ctx, name, scope, areas))
     assert b["session"]["scope"] == scope and f'scope="{scope}"' in b["session"]["finish"]
+    assert b["session"]["phase"] == "propose"
     assert {e["area"] for e in b["areas"]} == set(areas)
+    assert {e["area"] for e in b["all_areas"]} == {e["area"] for e in ctx.get("area_map.json")["areas"]}
     assert b["profile"]["sections"], "credit session gets the profile sections that match its keywords"
     first = b["profile"]["sections"][0]
     assert first["text"].startswith("L1| ")
