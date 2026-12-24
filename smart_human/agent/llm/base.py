@@ -40,6 +40,16 @@ class Provider:
     def search(self, system, question, model=None, thinking="low"):
         raise NotImplementedError
 
+    def call_json(self, role, system, user, require=(), retries=1, cache=None, model=None, thinking=None, max_tokens=8192):
+        """One JSON call with no tools. Returns the parsed object. Default: generate + parse."""
+        raise NotImplementedError
+
+    def create_cache(self, key, system, text, ttl=3600):
+        return False
+
+    def delete_caches(self):
+        return None
+
 
 def total_tokens(usage):
     """Billed tokens: input + output + thinking. Cached tokens are part of input, so they are not added again."""

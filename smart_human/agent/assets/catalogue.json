@@ -1,0 +1,475 @@
+{
+ "_note": "Catalogue v1 (2026-12-11): starter entries plus patterns from the Opus-baseline reviews of 7 profiles. Keep ids stable; evals and the funnel trace key on them.",
+ "entries": [
+  {
+   "id": "nbfc_rate_refinance",
+   "lens": "debt_cost",
+   "look_for": "A large secured loan (home, LAP, business-secured, auto) from an NBFC/HFC, or with a stated/implied rate well above bank rates, while the score and recent repayment are good.",
+   "evidence": "lender, type, outstanding, rate or EMI, tenure/opened date, score, recent DPD",
+   "money": "Illustrative: emi(outstanding, r_nbfc_*_rate, months) - emi(outstanding, r_bank_*_rate, months); minus r_balance_transfer_fee_pct. Use the stated rate when the profile has one.",
+   "action": "Ask the current lender for a rate cut first; then get a bank balance-transfer quote.",
+   "kill_if": "Rate already near bank rates; score or recent DPD would block a bank; fixed rate with a heavy foreclosure fee.",
+   "ask_first": "What rate, fixed or floating, how many EMIs left?"
+  },
+  {
+   "id": "slow_principal_paydown",
+   "lens": "debt_cost",
+   "look_for": "A loan where principal repaid is tiny compared with time open (most of each EMI is interest), using d-metrics 'principal repaid per month' and 'share of loan still owed'.",
+   "evidence": "sanctioned, outstanding, opened, derived repaid per month",
+   "money": "Illustrative interest at the typical rate for that product, or the rate gap vs a cheaper option.",
+   "action": "Refinance, part-prepay, or shorten tenure.",
+   "kill_if": "Loan is only a few months old; moratorium period.",
+   "ask_first": "Rate and tenure."
+  },
+  {
+   "id": "prepay_small_expensive_loan",
+   "lens": "debt_cost",
+   "look_for": "A small unsecured / app / microfinance / NBFC personal or business loan with a high typical rate, while the person holds idle cash or has cheaper credit.",
+   "evidence": "loan outstanding, type, lender; bank balances if any",
+   "money": "Remaining interest ≈ outstanding/2 × typical rate × months left/12, or interest_total() at the typical rate.",
+   "action": "Ask for a foreclosure quote; prepay the highest-rate loan first; get the NOC.",
+   "kill_if": "Rate is low; no spare cash; heavy prepayment fee.",
+   "ask_first": "Rate and foreclosure fee."
+  },
+  {
+   "id": "card_revolving_debt",
+   "lens": "debt_cost",
+   "look_for": "Card balances carried month to month, minimum-due payments, or card balance high vs limit.",
+   "evidence": "card balance, limit, payment pattern, utilisation",
+   "money": "balance × r_credit_card_rate / 12 per month vs a personal loan at r_bank_personal_loan_rate.",
+   "action": "Move the balance to a cheaper loan or EMI conversion; pay in full from then on.",
+   "kill_if": "Balance is paid in full each month (statement balance only).",
+   "ask_first": "Do you pay the full bill or the minimum?"
+  },
+  {
+   "id": "idle_cash_vs_debt",
+   "lens": "cash_and_savings",
+   "look_for": "Savings/FD/wallet balances sitting idle while the person pays interest on a loan or card.",
+   "evidence": "bank balances (dates), loan outstanding and rate",
+   "money": "min(idle cash beyond emergency buffer, outstanding) × (loan rate − r_savings_account_rate) / 100 per year.",
+   "action": "Keep an emergency buffer; use the rest to prepay the costliest loan or move it to an FD/liquid fund.",
+   "kill_if": "Balance is a one-day spike, business float, or earmarked.",
+   "ask_first": "Is that balance needed for the business or a planned expense?"
+  },
+  {
+   "id": "settled_or_written_off",
+   "lens": "credit_health",
+   "look_for": "Any account reported settled or written off, or a very high max DPD in history, even if the current score is fine.",
+   "evidence": "written off / settled count or status, max DPD, lender, dates",
+   "money": "Usually not priceable; the payoff is access to bank rates on other loans (link to refinance insights).",
+   "action": "Identify the account, pay the shortfall, get 'closed' reported and an NOC, then dispute with the bureau if needed.",
+   "kill_if": "Already closed and reported closed.",
+   "ask_first": "Which account was settled?"
+  },
+  {
+   "id": "enquiry_burst",
+   "lens": "credit_health",
+   "look_for": "Many hard enquiries in the last 6-12 months, especially several for the same product, without matching new accounts.",
+   "evidence": "enquiry counts and purposes, accounts opened since",
+   "money": "Not priceable directly; protects the score ahead of a refinance.",
+   "action": "Pause applications; compare offers with soft checks first; apply to one lender at a time.",
+   "kill_if": "Enquiries are old or each led to a loan the person wanted.",
+   "ask_first": "Are you still looking for a loan, and for what?"
+  },
+  {
+   "id": "high_card_utilisation",
+   "lens": "credit_health",
+   "look_for": "Card utilisation above r_card_utilisation_target overall or on one card.",
+   "evidence": "derived card utilisation, balances, limits",
+   "money": "Not priceable directly; score impact. Interest if revolving.",
+   "action": "Pay before the statement date, ask for a limit increase, or spread spend.",
+   "kill_if": "Balance is paid in full and utilisation is a one-off.",
+   "ask_first": "Do you pay before or after the statement date?"
+  },
+  {
+   "id": "missed_or_bounced_payments",
+   "lens": "payments_risk",
+   "look_for": "Bounce notices, overdue notices, DPD in the window, overdue amounts, failed auto-debits.",
+   "evidence": "bounce/overdue notices with dates and amounts, DPD",
+   "money": "count × r_bounce_charge plus interest on overdue; overdue amount itself is a due, not a saving.",
+   "action": "Clear the overdue now; set auto-debit 2 days after salary; keep the EMI amount in the account.",
+   "kill_if": "Already cleared and reported 0 DPD.",
+   "ask_first": "Is the overdue cleared?"
+  },
+  {
+   "id": "loan_not_on_bureau",
+   "lens": "data_and_identity",
+   "look_for": "A loan seen in SMS/email (EMI debits, reminders, bounces) that does not appear in the bureau accounts, or a bureau account with no repayment visible anywhere.",
+   "evidence": "SMS/email loan signals; bureau account list",
+   "money": "Usually not priceable; risk of hidden debt or misreporting.",
+   "action": "Confirm whether the loan is the person's; if yes, check it is reported correctly; if not, ask the lender to stop messages.",
+   "kill_if": "Loan is clearly closed or belongs to someone else.",
+   "ask_first": "Is this loan yours?"
+  },
+  {
+   "id": "unknown_owner_accounts",
+   "lens": "data_and_identity",
+   "look_for": "Accounts or loans whose owner is unknown, or a household member's accounts mixed in.",
+   "evidence": "rows marked {OWNER UNKNOWN}",
+   "money": "Never price; ask first.",
+   "action": "Ask whose account it is before any advice.",
+   "kill_if": "Owner is confirmed elsewhere in the profile.",
+   "ask_first": "Whose account is this?"
+  },
+  {
+   "id": "emi_burden_high",
+   "lens": "cash_and_savings",
+   "look_for": "EMIs plus card bills take a large share of income, or obligations rose fast.",
+   "evidence": "EMI to income, obligations total, income",
+   "money": "Monthly EMI saved by consolidation or tenure change (illustrative).",
+   "action": "Consolidate the costliest loans; avoid new credit; build a buffer.",
+   "kill_if": "Income is not readable (then say so, do not guess).",
+   "ask_first": "What is your monthly take-home income?"
+  },
+  {
+   "id": "no_emergency_buffer",
+   "lens": "cash_and_savings",
+   "look_for": "Low or falling balances against monthly outflows; overdrafts; frequent small loans.",
+   "evidence": "balances, monthly outflow, cash flow by month",
+   "money": "Target = r_emergency_fund_months × monthly spend; gap = target − current balance.",
+   "action": "Automate a monthly transfer to a separate savings/FD.",
+   "kill_if": "Large holdings elsewhere.",
+   "ask_first": "Do you keep savings outside this bank?"
+  },
+  {
+   "id": "gold_loan_rollover",
+   "lens": "debt_cost",
+   "look_for": "Repeated gold loans opened and closed, or several active gold loans, often at NBFCs.",
+   "evidence": "gold-loan accounts, open/close dates, lenders",
+   "money": "Rate gap NBFC vs bank gold loan on the outstanding.",
+   "action": "Move to a bank gold loan or an overdraft; avoid rolling interest.",
+   "kill_if": "Single short gold loan already closed.",
+   "ask_first": "What is the gold loan used for?"
+  },
+  {
+   "id": "tax_notice_or_compliance",
+   "lens": "tax_and_compliance",
+   "look_for": "Tax notices, GST mails, business registration, TDS mismatches.",
+   "evidence": "email/document counts and classes",
+   "money": "Usually not priceable; penalties avoided.",
+   "action": "Read the notice on the e-filing portal (Pending actions → e-Proceedings) and reply before the due date; use a CA for demands.",
+   "kill_if": "Notice already resolved.",
+   "ask_first": "Is it income tax or GST, and is there a demand?"
+  },
+  {
+   "id": "missed_tax_deductions",
+   "lens": "tax_and_compliance",
+   "look_for": "Home-loan interest/principal, health premiums, business-loan interest, NPS, that may not be claimed.",
+   "evidence": "home loan, insurance premiums, business loans, tax documents",
+   "money": "Deduction up to r_24b_limit / r_80c_limit / r_80d_limit_self × slab rate (illustrative; regime unknown).",
+   "action": "Get interest certificates; compare old vs new regime with a CA.",
+   "kill_if": "Person is on the new regime with no business.",
+   "ask_first": "Which tax regime do you file under?"
+  },
+  {
+   "id": "no_term_cover",
+   "lens": "protection",
+   "look_for": "Debt or dependants with no term life cover visible. First look for ANY cover evidence: insurance PDFs or emails counted in the sources, insurer due reminders (e.g. LIC), premiums in spending, group or employer cover, cover bundled with a loan.",
+   "evidence": "insurance policies, loans, household",
+   "money": "Not priceable unless a premium quote is in the dossier. Size the gap to the outstanding debt (and stated income, if any), never to a round figure like 1 crore.",
+   "action": "Buy a plain term plan sized to debt plus income need.",
+   "kill_if": "Any policy, reminder, insurer mail/PDF or group cover is visible: then the insight is 'find out what that cover is', not 'buy cover'.",
+   "ask_first": "What do the insurance papers and reminders on file cover, and for how much?"
+  },
+  {
+   "id": "no_health_cover",
+   "lens": "protection",
+   "look_for": "No health cover visible. First check insurance PDFs/emails/reminders, group or employer cover, ESIC (contribution notices mean ESIC medical cover may exist if contributions are current), cover bundled with a loan.",
+   "evidence": "insurance policies, employer",
+   "money": "Not priceable; risk.",
+   "action": "Buy a family floater with a top-up.",
+   "kill_if": "Health cover or ESIC is visible: then check it is active and adequate instead of advising to buy.",
+   "ask_first": "Do you have cover through your employer, ESIC, or a policy in these papers?"
+  },
+  {
+   "id": "loan_linked_insurance",
+   "lens": "protection",
+   "look_for": "Insurance bundled with a loan (credit life, loan protection) or costly endowment/ULIP policies paid alongside debt.",
+   "evidence": "premium payments, policy types, loan dates",
+   "money": "Premium vs equivalent term cost (illustrative).",
+   "action": "Check if the bundled cover can be cancelled or replaced with term cover.",
+   "kill_if": "Cover is mandatory and cheap.",
+   "ask_first": "Was insurance added when the loan was taken?"
+  },
+  {
+   "id": "fees_and_charges",
+   "lens": "spending_and_fees",
+   "look_for": "Bank charges, minimum-balance penalties, card annual fees, late fees, forex markups, convenience fees.",
+   "evidence": "fee rows in ledger or spending",
+   "money": "Sum of fees in the stated window (fact). Annualise by the window length (6-month window × 2), never by an assumed frequency.",
+   "action": "Ask for a waiver; switch account type; pay on time.",
+   "kill_if": "One-off fee already reversed.",
+   "ask_first": ""
+  },
+  {
+   "id": "recurring_spend_leak",
+   "lens": "spending_and_fees",
+   "look_for": "Subscriptions, recharges, duplicate mandates, rising recurring merchant payees. P### payees are people, not subscriptions; a single payment is not recurring.",
+   "evidence": "payees, recurring debits",
+   "money": "Only a recurring merchant charge counts: per-payment amount × payments a year, using the stated period (a 6-month total × 2, never × 12). A cheaper plan's saving is current cost − plan cost.",
+   "action": "Cancel unused subscriptions; move to annual plans.",
+   "kill_if": "Spend is essential or sensitive (never comment on sensitive spend).",
+   "ask_first": ""
+  },
+  {
+   "id": "income_irregular",
+   "lens": "cash_and_savings",
+   "look_for": "No salary seen, lumpy credits, business settlement credits, falling inflows.",
+   "evidence": "income section, cash flow by month",
+   "money": "Not priceable; plan around the lowest month.",
+   "action": "Budget on the lowest month; keep a larger buffer; match EMI dates to inflow dates.",
+   "kill_if": "Regular salary visible.",
+   "ask_first": "What are your main income sources?"
+  },
+  {
+   "id": "emi_date_mismatch",
+   "lens": "payments_risk",
+   "look_for": "EMI/bill due dates that fall before money comes in, causing bounces or late fees.",
+   "evidence": "due dates, credit dates, bounce dates",
+   "money": "Bounce/late fees avoided.",
+   "action": "Ask lenders to move the EMI date to 2-3 days after income lands.",
+   "kill_if": "No bounces or late payments.",
+   "ask_first": "When does your income arrive each month?"
+  },
+  {
+   "id": "score_monitoring_dispute",
+   "lens": "credit_health",
+   "look_for": "Bureau errors: closed loans showing active, duplicate accounts, wrong DPD, mismatch between lender letter and bureau.",
+   "evidence": "conflicting facts across sources",
+   "money": "Not priceable; score and eligibility.",
+   "action": "Raise a dispute with the bureau with the lender letter/NOC.",
+   "kill_if": "Facts agree.",
+   "ask_first": ""
+  },
+  {
+   "id": "debt_consolidation",
+   "lens": "debt_cost",
+   "look_for": "Several small or expensive loans at once that could be folded into one cheaper loan (top-up on a home loan, one bank personal loan).",
+   "evidence": "list of active loans, their types and lenders",
+   "money": "Sum of illustrative monthly EMI differences.",
+   "action": "Get one consolidated quote; close the small loans and collect NOCs.",
+   "kill_if": "Loans are already cheap or nearly finished.",
+   "ask_first": "Rates on each loan?"
+  },
+  {
+   "id": "investment_idle_or_costly",
+   "lens": "cash_and_savings",
+   "look_for": "Money in low-yield places (savings, wallet) for long, or costly products (regular-plan funds, high-fee policies).",
+   "evidence": "holdings, balances, policy types",
+   "money": "balance × (r_fd_rate or r_liquid_fund_return − r_savings_account_rate) / 100 per year.",
+   "action": "Move surplus to an FD or liquid fund; switch to direct plans.",
+   "kill_if": "Money is needed within weeks.",
+   "ask_first": ""
+  },
+  {
+   "id": "same_lender_rate_gap",
+   "lens": "debt_cost",
+   "look_for": "One lender charges different rates on loans of the same person (see derived 'rate gap vs the same lender's cheapest loan').",
+   "evidence": "lender letters or bureau rates per loan, outstanding",
+   "money": "Fact-based: outstanding × gap / 100 for the first year (the derived row gives it).",
+   "action": "Ask the lender to reprice the dearer loans to its own lower rate (a conversion/switch fee may apply).",
+   "kill_if": "The loans are of different types with legitimately different pricing, or one is fixed-rate by choice.",
+   "ask_first": "Has the lender offered a rate switch, and at what fee?"
+  },
+  {
+   "id": "prepay_order_by_cost",
+   "lens": "debt_cost",
+   "look_for": "Spare cash or a freed EMI and several loans: rank loans by rate (stated, else the derived implied rate) and say which to prepay first; secured, tax-deductible home loans last.",
+   "evidence": "loan rates or derived implied rates, outstanding, balances, loans ending soon",
+   "money": "Prepaid amount × (rate of the dearer loan − rate of the alternative) / 100 per year.",
+   "action": "Prepay the dearest loan first; check its foreclosure charge; keep the emergency buffer.",
+   "kill_if": "The 'spare cash' is a loan disbursal, PF advance or earmarked money; or the dearer loan has a large foreclosure fee.",
+   "ask_first": "Is that balance free to use, or set aside for something?"
+  },
+  {
+   "id": "freed_emi_redirect",
+   "lens": "debt_cost",
+   "look_for": "A loan that ends within a few months (outstanding about equal to 1-3 EMIs) while another loan or overdue remains.",
+   "evidence": "outstanding, EMI, end date of the ending loan; the next loan's balance and rate",
+   "money": "Months saved or interest saved on the next loan by adding the freed EMI (state it as illustrative if the rate is unknown).",
+   "action": "Pay the last EMI on time, get the NOC, cancel its mandate, and send the freed amount to the next costliest loan.",
+   "kill_if": "The freed amount is needed for living costs.",
+   "ask_first": ""
+  },
+  {
+   "id": "mandate_after_closure",
+   "lens": "payments_risk",
+   "look_for": "A loan paid off or at zero balance whose auto-debit (ECS/NACH/UPI mandate) still presents or bounces, or charges collected after closure.",
+   "evidence": "balance history at 0, closure date, bounce or charge notices after it, mandate rows",
+   "money": "Charges collected after closure (fact) are the refund ask.",
+   "action": "Ask the lender to cancel the mandate, reverse post-closure charges and issue the NOC; revoke the mandate at the bank too.",
+   "kill_if": "A real dues balance is still open.",
+   "ask_first": ""
+  },
+  {
+   "id": "zero_balance_still_active",
+   "lens": "credit_health",
+   "look_for": "A bureau account with outstanding 0 but status Active/open, counted in active accounts.",
+   "evidence": "outstanding, status, active-account count",
+   "money": "Not priceable.",
+   "action": "Ask the lender for an NOC and to report the account Closed; raise a bureau update.",
+   "kill_if": "It is a card or revolving line that is meant to stay open.",
+   "ask_first": ""
+  },
+  {
+   "id": "payment_to_person_matches_emi",
+   "lens": "payments_risk",
+   "look_for": "A UPI or cash payment to a person (P###) of exactly an EMI or overdue amount, especially while a collection agent is assigned, with no lender receipt for it.",
+   "evidence": "the payment, the EMI or overdue amount, collection-agent notices, the lender's receipts",
+   "money": "The payment amount is at risk (not a saving).",
+   "action": "Get the lender's receipt for that payment; pay only through the lender's own channel from now on.",
+   "kill_if": "A lender receipt for that date and amount exists.",
+   "ask_first": "Who was that payment to, and did you get a receipt from the lender?"
+  },
+  {
+   "id": "payout_below_sanction",
+   "lens": "debt_cost",
+   "look_for": "A large inflow shortly after a loan opened that is less than the sanctioned amount, or an APR well above the stated rate: fees or bundled insurance were taken from the payout.",
+   "evidence": "sanction, disbursal or inflow date and amount, APR vs rate, KFS rows",
+   "money": "Sanction − amount received (fact) is what was deducted; ask what it was for.",
+   "action": "Read the sanction letter/KFS; if insurance was bundled, check the free-look refund; compare future loans on cash received and APR.",
+   "kill_if": "The inflow is unrelated income.",
+   "ask_first": "Was that credit the loan payout, and what was deducted?"
+  },
+  {
+   "id": "hidden_loan_charges",
+   "lens": "payments_risk",
+   "look_for": "Loan bills or amounts paid above the EMI (bill − EMI, total paid − n × EMI), card-EMI conversion interest and processing fees, bounce and late charges.",
+   "evidence": "bill amounts, EMI, payments acknowledged, charge lines",
+   "money": "Charges paid or due above the EMI in the window (fact); per year only by the window length.",
+   "action": "Fund the debit account before the due date or move the mandate to where income lands; avoid converting card spends to EMI when cash is available.",
+   "kill_if": "The extra is a part-prepayment the person chose.",
+   "ask_first": ""
+  },
+  {
+   "id": "tenure_past_retirement",
+   "lens": "protection",
+   "look_for": "Loan end dates after the stated or expected retirement year, or an age band near retirement with long loans.",
+   "evidence": "retirement or superannuation year, loan end dates or EMIs left, age band",
+   "money": "Not priceable without pension figures; state the years of EMIs after salary stops.",
+   "action": "Do not extend tenure; plan prepayment from retirement benefits; ask about set-off of deposits held with the same society/lender.",
+   "kill_if": "Pension clearly covers the EMIs.",
+   "ask_first": "What pension or lump sum do you expect at retirement?"
+  },
+  {
+   "id": "statutory_benefit_gap",
+   "lens": "protection",
+   "look_for": "ESIC or EPF contribution overdue notices, missing months, or passbook gaps.",
+   "evidence": "contribution notices and months, employer, passbook rows",
+   "money": "Not priceable; missing contributions are money owed by the employer and can cut ESIC medical benefit.",
+   "action": "Ask the employer in writing to deposit the missing months; check the EPF passbook for the same months.",
+   "kill_if": "The months were later paid.",
+   "ask_first": ""
+  },
+  {
+   "id": "credit_seeking_while_overdue",
+   "lens": "credit_health",
+   "look_for": "Loan applications, app-loan OTPs, 'application incomplete' reminders or new enquiries while an account is overdue, written off or the score is low; enquiries with no new account (likely rejections).",
+   "evidence": "application steps, enquiries and purposes, accounts opened since, overdue/DPD, score",
+   "money": "Not priceable; each rejected application adds an enquiry.",
+   "action": "Pause applications until the overdue is cleared and reported; then apply to one lender after a soft check.",
+   "kill_if": "The application succeeded and was needed.",
+   "ask_first": "Are you applying for a loan now, and for what?"
+  },
+  {
+   "id": "score_drop_after_slip",
+   "lens": "credit_health",
+   "look_for": "A score drop in the month after a small late payment (a few days of DPD).",
+   "evidence": "score history by date, DPD by month",
+   "money": "Not priceable; show the points lost next to the days late.",
+   "action": "Set auto-pay or a reminder a few days before each due date.",
+   "kill_if": "The drop has another clear cause (new enquiry, new loan).",
+   "ask_first": ""
+  },
+  {
+   "id": "income_in_untracked_account",
+   "lens": "cash_and_savings",
+   "look_for": "Credits seen only in email alerts or from a bank with no SMS account, while 'salary none' or income is unknown.",
+   "evidence": "email alert senders and amounts, accounts list, income rows",
+   "money": "Not priceable; it decides the buffer and what can be prepaid.",
+   "action": "Ask which account receives income; add it so EMIs and buffers can be planned.",
+   "kill_if": "The account is listed and read.",
+   "ask_first": "Which account does your income go into?"
+  },
+  {
+   "id": "rebuild_with_clean_card",
+   "lens": "credit_health",
+   "look_for": "A clean old card or line (DPD 0, long history) left unused while other accounts are delinquent; or no active line after a settlement closes.",
+   "evidence": "card age, limit, DPD, usage; active-account count",
+   "money": "Not priceable.",
+   "action": "Keep the clean card open with a small monthly spend paid in full by auto-pay; if none exists, an FD-backed card after the overdue is cleared.",
+   "kill_if": "The card has a fee that outweighs the benefit.",
+   "ask_first": ""
+  },
+  {
+   "id": "ots_adds_settled_mark",
+   "lens": "credit_health",
+   "look_for": "A long-unpaid or NPA loan where a one-time settlement is being considered, and the report already shows a settled mark.",
+   "evidence": "loan status/asset class, last payment date, existing settled marks",
+   "money": "Settlement saves cash but adds a 'settled' mark; full closure costs the shortfall.",
+   "action": "Ask the bank for a restructure or a closure reported as 'Closed'; take an OTS only with that trade-off understood.",
+   "kill_if": "The bank reports OTS closures as closed.",
+   "ask_first": ""
+  },
+  {
+   "id": "duplicate_or_paused_mandates",
+   "lens": "spending_and_fees",
+   "look_for": "The same merchant with two live mandates, or a mandate marked revoked whose revoke failed or is only paused.",
+   "evidence": "mandate rows: created, status, revoke results",
+   "money": "Up to the mandate cap per cycle (cap, not a charge seen).",
+   "action": "Keep one mandate, revoke the rest in every UPI app, and confirm the revoke status.",
+   "kill_if": "Both mandates are needed.",
+   "ask_first": ""
+  },
+  {
+   "id": "kyc_profile_mismatch",
+   "lens": "data_and_identity",
+   "look_for": "A bank notice that transactions must match declared occupation/income, a rejected KYC update, or a dormant/frozen account.",
+   "evidence": "bank notices, KYC rows, account status",
+   "money": "Not priceable; risk of a freeze on an active account.",
+   "action": "Update occupation and income with the bank; redo the KYC with valid proof; close dormant accounts you do not use.",
+   "kill_if": "The notice is generic and the profile already matches.",
+   "ask_first": ""
+  },
+  {
+   "id": "large_payment_to_person",
+   "lens": "payments_risk",
+   "look_for": "A single large UPI payment to a person (P###), or one equal to an EMI or premium (see d### 'payment to a person' rows), especially during collection or near an insurance renewal.",
+   "evidence": "payee lists with counts, d### person-payment rows, loan EMIs, premiums, collection notices",
+   "money": "The amount is money at risk until a receipt, policy or loan statement shows it reached the right place.",
+   "action": "Ask for the lender's or insurer's receipt for that payment; if none, raise it with the lender/insurer and the bank.",
+   "kill_if": "The payee is a known family member's own account and the person says so.",
+   "ask_first": "What was this payment for, and do you have a receipt?"
+  },
+  {
+   "id": "fraud_sms_warning",
+   "lens": "payments_risk",
+   "look_for": "Spam or fraud SMS/email classes: fake loan approvals, refund or prize credits, KYC-update links, OTP requests, gambling/bonus promos, especially while a loan is overdue or the person is seeking credit.",
+   "evidence": "SMS/email class counts, notices, credit-seeking messages",
+   "money": "Not priceable: the risk is a loss to fraud.",
+   "action": "Do not click links or share OTPs; check offers only in the lender's own app; report and block the senders.",
+   "kill_if": "No spam or fraud classes in the messages.",
+   "ask_first": ""
+  },
+  {
+   "id": "vehicle_insurance_renewal",
+   "lens": "protection",
+   "look_for": "A two-wheeler, car or used-car loan (or vehicle bills) with no insurance renewal seen, or an insurer reminder due.",
+   "evidence": "vehicle loans, insurer reminders, policy PDFs, premiums in spending",
+   "money": "Third-party cover is mandatory; a lapse risks fines and uninsured damage on a vehicle still under loan.",
+   "action": "Confirm the vehicle policy is current; renew before expiry; compare the renewal quote.",
+   "kill_if": "A current vehicle policy is seen.",
+   "ask_first": "When does your vehicle insurance expire?"
+  },
+  {
+   "id": "telecom_or_utility_plan",
+   "lens": "spending_and_fees",
+   "look_for": "Recurring telecom, DTH, broadband or utility bills/recharges (amounts and frequency), several numbers, or a service still billed after it stopped.",
+   "evidence": "bills, recharges, mandates in spending and obligations",
+   "money": "Difference between the current plan cost and a cheaper plan over a year (window total annualised by the window length).",
+   "action": "Move to a long-validity or family plan, drop unused lines or add-ons, stop the stopped service's mandate.",
+   "kill_if": "Only one small recharge is seen.",
+   "ask_first": "Are all these numbers or connections still in use?"
+  }
+ ]
+}

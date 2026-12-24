@@ -49,3 +49,24 @@ def test_twin_runs_user_run_on_test01(tmp_path, test01):
     assert "closing" in summary["session_names"]
     assert (tmp_path / "twin" / "twin_log.jsonl").exists()
     assert (tmp_path / "twin" / "twin_summary.json").exists()
+
+
+def test_twin_runs_cards_mode_on_test01(tmp_path, test01):
+    from tests.agent.test_cards import _script
+    cfg = config(tmp_path, llm="mock", allow_real_users=False)
+    cfg.extra = dict(investigator_mode="cards")
+    script = _script(fix_empty=False)
+    script["finding_support"] = {"verdicts": []}
+    script["group"] = {"stories": []}
+    script["repeats"] = {"stories": []}
+    script["consolidate"] = {"insights": []}
+    script["prioritize"] = {"order": []}
+    script["auditor"] = lambda messages: {"text": "hold"}
+    out = run_twin("TEST01", f"facts_v1:{test01}", cfg, str(tmp_path / "twin-cards"),
+                   llm=MockProvider(script), write_messages=False)
+    assert out["ok"] is True
+    summary = out["summary"]
+    assert summary["investigator_mode"] == "cards"
+    assert summary["cards"] >= 1
+    assert "cached_share" in summary and "send" in summary
+    assert (tmp_path / "twin-cards" / "twin_summary.json").exists()

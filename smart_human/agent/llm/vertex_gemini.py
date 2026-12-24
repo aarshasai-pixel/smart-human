@@ -40,6 +40,9 @@ class GeminiProvider(Provider):
         self.base = f"https://{host}/v1/projects/{self.project}/locations/{self.location}"
         self._tok, self._tok_at, self._lock = None, 0, threading.Lock()
         self.cost, self.calls = 0.0, 0
+        self.cache_store_cost = 0.0
+        self.caches = {}            # key -> {name, model, tokens, started}
+        self.cache_log = []
 
     # ---------------------------------------------------------------- auth
     def _auth(self):
@@ -95,9 +98,15 @@ class GeminiProvider(Provider):
     def _usage(self, js, model):
         u = js.get("usageMetadata") or {}
         pin, pout = PRICE.get(model, DEFAULT_PRICE)
+        ratio = 0.1
+        try:
+            from smart_human.agent.core.assets import Assets
+            ratio = float((Assets().json("limits.toml").get("cache") or {}).get("price_ratio") or 0.1)
+        except Exception:
+            pass
         t_in, cached = u.get("promptTokenCount") or 0, u.get("cachedContentTokenCount") or 0
         t_out, t_th = u.get("candidatesTokenCount") or 0, u.get("thoughtsTokenCount") or 0
-        cost = (t_in - cached) / 1e6 * pin + cached / 1e6 * pin * 0.1 + (t_out + t_th) / 1e6 * pout
+        cost = (t_in - cached) / 1e6 * pin + cached / 1e6 * pin * ratio + (t_out + t_th) / 1e6 * pout
         with self._lock:
             self.calls += 1
             self.cost += cost
@@ -129,10 +138,13 @@ class GeminiProvider(Provider):
         return out
 
     # ---------------------------------------------------------------- interface
-    def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192):
+    def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192, cache=None):
         model = model or self.model
         body = {"contents": self.contents(messages), "generationConfig": self._gen_config(thinking, max_tokens)}
-        if system:
+        hit = self.caches.get(cache) if cache else None
+        if hit and hit.get("model") == model:
+            body["cachedContent"] = hit["name"]
+        elif system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         if tools:
             body["tools"] = [{"functionDeclarations": tools}]
@@ -169,3 +181,93 @@ class GeminiProvider(Provider):
     def selftest(self):
         r = self.generate("selftest", "Reply with one word.", [{"role": "user", "text": "Say ok."}], thinking="low", max_tokens=64)
         return dict(project=self.project, location=self.location, model=self.model, reply=r.text, cost=round(r.cost, 6))
+
+    def _rest(self, method, path, body=None):
+        req = urllib.request.Request(f"{self.base}/{path}" if not path.startswith("http") else path,
+                                     data=json.dumps(body).encode() if body is not None else None, method=method,
+                                     headers={"content-type": "application/json", "Authorization": "Bearer " + self._auth()})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            raw = resp.read()
+        return json.loads(raw) if raw else {}
+
+    def create_cache(self, key, system, text, ttl=3600):
+        """Cache a system prompt + shared text. On any failure the run goes on uncached."""
+        with self._lock:
+            if key in self.caches:
+                return True
+        model = self.model
+        try:
+            c = self._rest("POST", "cachedContents", {
+                "model": f"projects/{self.project}/locations/{self.location}/publishers/google/models/{model}",
+                "displayName": f"insight-{key}", "ttl": f"{int(ttl)}s",
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": text}]}]})
+        except Exception as exc:  # noqa: BLE001
+            self.cache_log.append(dict(step="cache_create", key=key, error=str(exc)[:300]))
+            return False
+        if not c.get("name"):
+            self.cache_log.append(dict(step="cache_create", key=key, error="no cache name"))
+            return False
+        tokens = int((c.get("usageMetadata") or {}).get("totalTokenCount") or 0)
+        pin, _ = PRICE.get(model, DEFAULT_PRICE)
+        write_cost = tokens / 1e6 * pin
+        with self._lock:
+            self.caches[key] = {"name": c["name"], "model": model, "tokens": tokens, "started": time.time()}
+            self.cost += write_cost
+        self.cache_log.append(dict(step="cache_create", key=key, tokens=tokens, call_cost=round(write_cost, 6)))
+        return True
+
+    def delete_caches(self):
+        with self._lock:
+            caches, self.caches = self.caches, {}
+        hours_fee = 1.0
+        try:
+            from smart_human.agent.core.assets import Assets
+            hours_fee = float((Assets().json("limits.toml").get("cache") or {}).get("store_usd_per_mtoken_hour") or 1.0)
+        except Exception:
+            pass
+        for key, c in caches.items():
+            hours = (time.time() - c["started"]) / 3600
+            store = c["tokens"] / 1e6 * hours_fee * hours
+            with self._lock:
+                self.cache_store_cost += store
+                self.cost += store
+            try:
+                name = c["name"]
+                host_base = self.base.rsplit("/projects/", 1)[0]
+                url = name if str(name).startswith("http") else f"{host_base}/{name}"
+                self._rest("DELETE", url)
+            except Exception as exc:  # noqa: BLE001
+                self.cache_log.append(dict(step="cache_delete", key=key, error=str(exc)[:300]))
+            self.cache_log.append(dict(step="cache_delete", key=key, storage_usd_assumed=round(store, 6)))
+
+    def call_json(self, role, system, user, require=(), retries=1, cache=None, model=None, thinking=None, max_tokens=8192):
+        extra = ""
+        last_err = None
+        for attempt in range(retries + 1):
+            r = self.generate(role, system, [{"role": "user", "text": user + extra}], tools=None, model=model,
+                              thinking=thinking, max_tokens=max_tokens, cache=cache)
+            parsed = parse_json(r.text)
+            missing = [k for k in require if not isinstance(parsed, dict) or k not in parsed]
+            if parsed is not None and not missing:
+                return parsed
+            last_err = "model did not return JSON" if parsed is None else f"answer missing keys {missing}"
+            extra = f"\n\nYour last answer was not usable ({last_err}). Return the full JSON object."
+        raise GeminiError(f"{role}: {last_err}")
+
+
+def parse_json(text):
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.strip("`")
+        t = t[t.find("\n") + 1:] if "\n" in t else t
+    try:
+        return json.loads(t)
+    except json.JSONDecodeError:
+        s, e = t.find("{"), t.rfind("}")
+        if 0 <= s < e:
+            try:
+                return json.loads(t[s:e + 1])
+            except json.JSONDecodeError:
+                return None
+    return None

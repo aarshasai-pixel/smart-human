@@ -1,0 +1,31 @@
+{
+  "version": "cards_v1",
+  "breadth": "split",
+  "parallel": 8,
+  "sweep_batch_size": 10,
+  "max_cards": 40,
+  "card_max_turns": 8,
+  "card_uncertain_turns": 2,
+  "card_tool_calls": 12,
+  "gap_rounds": 1,
+  "repair_rounds": 1,
+  "support_batch_size": 6,
+  "max_seconds_per_run": 1500,
+  "cache_ttl_seconds": 3600,
+  "require_price_or_reason": true,
+  "audit_routes": ["send"],
+  "thinking": "medium",
+  "temperatures": {
+    "understand": 0.2,
+    "sweep": 0.0,
+    "explore": 0.7,
+    "hunch": 0.3,
+    "investigate_card": 0.1,
+    "gap": 0.3,
+    "support": 0.0,
+    "group": 0.1,
+    "consolidate": 0.1,
+    "repeats": 0.1,
+    "prioritize": 0.2
+  }
+}

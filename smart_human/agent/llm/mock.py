@@ -11,6 +11,7 @@ t3_calc result; paths walk keys and [n] ("{{t1_search.items[0].id}}"). A whole-s
 """
 import json
 import re
+import time
 
 from smart_human.agent.llm.base import Provider, Response, SearchResult
 
@@ -30,6 +31,11 @@ class MockProvider(Provider):
         self.script = script or {}
         self.pos = {}       # role -> (session index, turn index)
         self.calls = []     # every generate call, for tests
+        self.caches = {}
+        self.cache_log = []
+        self.cost = 0.0
+        self.cache_store_cost = 0.0
+        self.cache_fail = bool((script or {}).get("cache_fail"))
 
     @classmethod
     def from_file(cls, path):
@@ -55,8 +61,9 @@ class MockProvider(Provider):
             return {k: self._fill(v, latest) for k, v in x.items()}
         return x
 
-    def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192):
-        self.calls.append(dict(role=role, system=system, messages=list(messages), tools=[t["name"] for t in tools or []]))
+    def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192, cache=None):
+        self.calls.append(dict(role=role, system=system, messages=list(messages), tools=[t["name"] for t in tools or []],
+                               cache=cache if cache and cache in self.caches else None))
         spec = self.script.get(role)
         if callable(spec):
             turn = spec(messages)
@@ -77,3 +84,46 @@ class MockProvider(Provider):
                 return SearchResult(text=s.get("text", ""), chunks=s.get("chunks", []), supports=s.get("supports", []),
                                     queries=s.get("queries", []), usage=dict(input=50, output=50), model="mock")
         return SearchResult(text="Not found. (mock: no scripted answer)", model="mock")
+
+    def create_cache(self, key, system, text, ttl=3600):
+        if self.cache_fail:
+            self.cache_log.append(dict(step="cache_create", key=key, error="forced failure"))
+            return False
+        self.caches[key] = dict(name=f"mock-cache-{key}", system=system, text=text, ttl=ttl, tokens=max(1, len(text) // 4),
+                                started=__import__("time").time())
+        self.cache_log.append(dict(step="cache_create", key=key, tokens=self.caches[key]["tokens"]))
+        return True
+
+    def delete_caches(self):
+        for key, c in list(self.caches.items()):
+            hours = (time.time() - c["started"]) / 3600
+            store = c["tokens"] / 1e6 * 1.0 * hours
+            self.cache_store_cost += store
+            self.cost += store
+            self.cache_log.append(dict(step="cache_delete", key=key, storage_usd_assumed=round(store, 6)))
+        self.caches = {}
+
+    def call_json(self, role, system, user, require=(), retries=1, cache=None, model=None, thinking=None, max_tokens=8192):
+        extra = ""
+        last_err = None
+        for attempt in range(retries + 1):
+            spec = (self.script.get(role) or self.script.get(str(role).split(":")[0])
+                    or self.script.get("json") or {})
+            if callable(spec):
+                parsed = spec(user + extra)
+            elif isinstance(spec, dict):
+                parsed = spec
+            else:
+                r = self.generate(role, system, [{"role": "user", "text": user + extra}], cache=cache)
+                try:
+                    parsed = json.loads(r.text) if r.text.strip().startswith("{") else None
+                except json.JSONDecodeError:
+                    parsed = None
+            missing = [k for k in require if not isinstance(parsed, dict) or k not in parsed]
+            if isinstance(parsed, dict) and not missing:
+                self.calls.append(dict(role=role, system=system, user=user, cache=cache if cache in self.caches else None,
+                                       json=True))
+                return parsed
+            last_err = "model did not return JSON" if not isinstance(parsed, dict) else f"answer missing keys {missing}"
+            extra = f"\n\nYour last answer was not usable ({last_err}). Return the full JSON object."
+        raise RuntimeError(f"{role}: {last_err}")

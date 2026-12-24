@@ -189,7 +189,7 @@ def intents(groups, have_agents=None):
                [step("s1", "TOOL", "get_finding", optional=False, **ctx_param(), **{"body.finding_id": "{inputs.finding_id}"}),
                 step("s2", "AGENT", "insight_writer", ["s1"], optional=False, finding_id="{inputs.finding_id}",
                      **{"body._step": "insight_writer"})], None, 300),
-        intent("insight_user_run", "Start the insight run for one user: read the context, then queue the investigator session",
+        intent("insight_user_run", "Start the insight run for one user: read the context, then queue the investigator (sessions by default, cards when the worker is switched)",
                user_run, "insight_investigation_queued", 120),
         intent("insight_review", "After the investigator and per-finding audits: close the run for review",
                review, "insight_run_done", 600),
