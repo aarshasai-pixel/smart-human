@@ -57,6 +57,9 @@ def run(ctx):
     if getattr(ctx.llm, "name", "") == "mock":
         parallel = 1
     proposed = [f for f in ctx.rows("findings.jsonl") if f.get("status") == "proposed"]
+    from smart_human.agent.dossier.prepare import investigator_mode
+    if investigator_mode(ctx) == "cards":
+        proposed = [f for f in proposed if (f.get("route") or "send") == "send"]
     todo, rest = proposed[:max_findings], proposed[max_findings:]
     for f in rest:
         _didnt(ctx, f["finding_id"], "auditor_run.max_findings reached; finding not audited")
