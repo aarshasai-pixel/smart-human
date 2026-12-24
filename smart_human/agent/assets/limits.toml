@@ -18,6 +18,11 @@ hard_cap_chars = 650000       # always trim above this
 cut_chars = 150000            # each trim removes at least this much
 keep_recent_results = 6       # newest tool results never trimmed
 
+[cache]
+# Assumed storage fee for an explicit Vertex context cache. Reported separately; not a billed invoice line.
+store_usd_per_mtoken_hour = 1.0
+price_ratio = 0.1                 # cached input billed at this share of the input price
+
 [reference_lookup]
 max_web_searches_per_lookup = 4
 
