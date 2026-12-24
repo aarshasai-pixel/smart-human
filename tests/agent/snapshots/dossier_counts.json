@@ -1,0 +1,65 @@
+{
+ "TEST01": {
+  "derived": 1,
+  "facts": 216,
+  "sections": {
+   "accounts_and_balances": 3,
+   "cash_flow_by_month": 156,
+   "identity_and_household": 3,
+   "income": 8,
+   "loans_and_cards": 33,
+   "obligations": 3,
+   "open_questions": 1,
+   "preamble": 1,
+   "sources_and_coverage": 7,
+   "spending": 1
+  },
+  "with_page_ref": 0
+ },
+ "TEST02": {
+  "derived": 1,
+  "facts": 216,
+  "sections": {
+   "accounts_and_balances": 3,
+   "cash_flow_by_month": 156,
+   "identity_and_household": 3,
+   "income": 8,
+   "loans_and_cards": 33,
+   "obligations": 3,
+   "open_questions": 1,
+   "preamble": 1,
+   "sources_and_coverage": 7,
+   "spending": 1
+  },
+  "with_page_ref": 0
+ },
+ "TEST03": {
+  "derived": 1,
+  "facts": 216,
+  "sections": {
+   "accounts_and_balances": 3,
+   "cash_flow_by_month": 156,
+   "identity_and_household": 3,
+   "income": 8,
+   "loans_and_cards": 33,
+   "obligations": 3,
+   "open_questions": 1,
+   "preamble": 1,
+   "sources_and_coverage": 7,
+   "spending": 1
+  },
+  "with_page_ref": 0
+ },
+ "TEST04": {
+  "derived": 0,
+  "facts": 0,
+  "sections": {},
+  "with_page_ref": 0
+ },
+ "TEST05": {
+  "derived": 0,
+  "facts": 0,
+  "sections": {},
+  "with_page_ref": 0
+ }
+}

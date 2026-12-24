@@ -1,0 +1,552 @@
+{
+  "version": "1.1",
+  "note": "The reference-profile output format (Building a reference profile by hand, 30 Nov 2026): 15 sections in this order, and one record per fact with the 11 contract fields. The normalizer maps any profile version onto it; values are copied, never converted. 'family' is the fact-path prefix the insight checks read.",
+  "fields": [
+    "section",
+    "item",
+    "field",
+    "value",
+    "unit",
+    "as_of",
+    "period",
+    "source",
+    "trust",
+    "how",
+    "note"
+  ],
+  "sections": [
+    {
+      "n": 1,
+      "id": "sources_and_coverage",
+      "title": "Sources and coverage",
+      "family": "audit",
+      "match": "^(sources?( and coverage)?|coverage|data sources?)\\b"
+    },
+    {
+      "n": 2,
+      "id": "identity_and_household",
+      "title": "Identity and household",
+      "family": "holder_details",
+      "match": "^(identity|household|holder|occupation)\\b"
+    },
+    {
+      "n": 3,
+      "id": "accounts_and_balances",
+      "title": "Accounts and balances",
+      "family": "cashflow",
+      "match": "^(accounts and balances|accounts of unknown owner|balances|bank accounts|deposit accounts)\\b"
+    },
+    {
+      "n": 4,
+      "id": "ledger_and_unexplained",
+      "title": "Ledger and unexplained rows",
+      "family": "cashflow",
+      "match": "^(ledger|unexplained|statement lines)\\b"
+    },
+    {
+      "n": 5,
+      "id": "loans_and_cards",
+      "title": "Loans and cards",
+      "family": "loans",
+      "match": "^(loans?( and cards)?|cards?|lender letters|[\\w ]*letters and (certificates|notices)|bounces)\\b"
+    },
+    {
+      "n": 6,
+      "id": "credit_picture",
+      "title": "Credit picture",
+      "family": "credit",
+      "match": "^(credit picture|credit report|bureau|credit score)\\b"
+    },
+    {
+      "n": 7,
+      "id": "credit_seeking",
+      "title": "Credit seeking",
+      "family": "applications",
+      "match": "^(credit seeking|loan applications|applications|enquiries)\\b"
+    },
+    {
+      "n": 8,
+      "id": "obligations",
+      "title": "Obligations",
+      "family": "obligations",
+      "match": "^obligations\\b"
+    },
+    {
+      "n": 9,
+      "id": "income",
+      "title": "Income",
+      "family": "income",
+      "match": "^(income|salary|earnings)\\b"
+    },
+    {
+      "n": 10,
+      "id": "cash_flow_by_month",
+      "title": "Cash flow by month",
+      "family": "cashflow",
+      "match": "^cash ?flow\\b"
+    },
+    {
+      "n": 11,
+      "id": "spending",
+      "title": "Spending",
+      "family": "spending",
+      "match": "^(spending|purchases)\\b"
+    },
+    {
+      "n": 12,
+      "id": "protection_savings_investments",
+      "title": "Protection, savings and investments",
+      "family": "holdings",
+      "match": "^(protection|savings|investments|insurance|own.fund withdrawal)\\b"
+    },
+    {
+      "n": 13,
+      "id": "changes",
+      "title": "Changes",
+      "family": "changes",
+      "match": "^(changes|unusual months)\\b"
+    },
+    {
+      "n": 14,
+      "id": "open_questions",
+      "title": "Open questions and unknowns",
+      "family": "changes",
+      "match": "^(open questions|questions|unknowns)\\b"
+    },
+    {
+      "n": 15,
+      "id": "audit",
+      "title": "Audit",
+      "family": "audit",
+      "match": "^(audit|verified vs unverified|known gaps|caveats)\\b"
+    }
+  ],
+  "headline_match": "^headline\\b",
+  "part_family": [
+    {
+      "match": "^statement lines",
+      "family": "spending",
+      "why": "statement lines by kind were always read as spending evidence"
+    },
+    {
+      "match": "^obligations vs",
+      "family": "debt_position",
+      "why": "obligations against income: the ratio checks read debt_position"
+    },
+    {
+      "match": "^own.fund withdrawal",
+      "family": "holdings"
+    },
+    {
+      "match": "unknown owner",
+      "family": "cashflow",
+      "owner": "unknown"
+    }
+  ],
+  "columns": {
+    "value": [
+      "value",
+      "values"
+    ],
+    "as_of": [
+      "as_of",
+      "as of",
+      "as-of",
+      "as of (period)",
+      "as of / period",
+      "as of/period",
+      "as of date",
+      "date reported",
+      "reported on",
+      "as on"
+    ],
+    "period": [
+      "period"
+    ],
+    "item": [
+      "item",
+      "headline",
+      "name",
+      "metric"
+    ],
+    "field": [
+      "field",
+      "measure",
+      "attribute"
+    ],
+    "note": [
+      "note",
+      "notes",
+      "label",
+      "comment",
+      "remarks"
+    ],
+    "unit": [
+      "unit",
+      "units",
+      "currency"
+    ],
+    "trust": [
+      "trust",
+      "grade",
+      "confidence"
+    ],
+    "how": [
+      "how",
+      "formula",
+      "method",
+      "computed as"
+    ],
+    "source": [
+      "source",
+      "sources"
+    ],
+    "ref": [
+      "fact",
+      "facts",
+      "fact id",
+      "fact_id"
+    ]
+  },
+  "units": {
+    "₹": [
+      "inr",
+      "rs",
+      "rs.",
+      "rupees",
+      "₹"
+    ],
+    "count": [
+      "count",
+      "counts",
+      "number",
+      "no."
+    ],
+    "%": [
+      "%",
+      "percent",
+      "pct"
+    ],
+    "days": [
+      "days",
+      "day"
+    ],
+    "date": [
+      "date"
+    ]
+  },
+  "trust": {
+    "allowed": [
+      "proven",
+      "corroborated",
+      "single",
+      "unreviewed",
+      "conflict",
+      "unconfirmed",
+      "inferred",
+      "statement",
+      "balance-verified"
+    ],
+    "map": {
+      "mixed": "single",
+      "derived": "inferred",
+      "unknown": "unconfirmed",
+      "estimate": "inferred",
+      "estimated": "inferred"
+    }
+  },
+  "loan_fields": {
+    "note": "Canonical names for the loan and card fields the checks read. A label is renamed only when no field of the same item already has the canonical name. A qualifier that names the source (\"interest rate (bureau)\") is meaning, not wording: such labels are kept, so a bureau figure is never merged with a lender's.",
+    "names": {
+      "opened": [
+        "opened",
+        "opened on",
+        "date opened",
+        "open date",
+        "account opened",
+        "opened date",
+        "disbursed date",
+        "disbursal date",
+        "date of disbursal",
+        "date of disbursement",
+        "disbursed on",
+        "date opened / disbursed",
+        "date opened/disbursed",
+        "opened / disbursed"
+      ],
+      "closed": [
+        "closed",
+        "closed on",
+        "date closed",
+        "closed date"
+      ],
+      "sanctioned": [
+        "sanctioned",
+        "sanction",
+        "sanctioned or limit",
+        "sanctioned amount",
+        "sanctioned or credit limit",
+        "credit limit",
+        "limit",
+        "high credit"
+      ],
+      "outstanding": [
+        "outstanding",
+        "balance",
+        "current balance",
+        "current balance (date reported)",
+        "outstanding balance",
+        "net outstanding",
+        "balance outstanding"
+      ],
+      "overdue amount": [
+        "overdue",
+        "overdue amount",
+        "amount overdue",
+        "overdue amount (date reported)",
+        "past due amount"
+      ],
+      "emi": [
+        "emi",
+        "emi field",
+        "emi amount",
+        "instalment",
+        "installment",
+        "instalment amount",
+        "installment amount",
+        "populated instalment field"
+      ],
+      "max dpd": [
+        "max dpd",
+        "max dpd ever",
+        "maximum dpd"
+      ],
+      "status": [
+        "status",
+        "account status",
+        "facility status"
+      ],
+      "interest rate": [
+        "interest rate",
+        "rate of interest",
+        "roi"
+      ],
+      "tenure": [
+        "tenure",
+        "tenure (months)",
+        "repayment tenure"
+      ],
+      "date reported": [
+        "date reported",
+        "reported on",
+        "last reported"
+      ],
+      "last payment date": [
+        "last payment date",
+        "last payment",
+        "last paid"
+      ],
+      "emis left": [
+        "emis left",
+        "remaining emis"
+      ]
+    }
+  },
+  "skip_values": [
+    "no data",
+    "n.s.",
+    "n/a",
+    "-",
+    "—",
+    "blank",
+    ""
+  ],
+  "field_names": {
+    "note": "Fixed field names for summary facts the code checks read, per contract section. Code renames an exact alias or a pattern match (matched on the field label, lowercased), never over a name the item already has, and never a label that names its source (crif:, experian:, 'on the pdf'); the label as written stays in the note. The model may pick a name only from the same section's list. A name with a different meaning gets its own entry (an instalment-field sum is not an EMI).",
+    "sections": {
+      "2": {
+        "age band": {
+          "aliases": [
+            "age band",
+            "age band (derived; date of birth private)",
+            "age on the as-of date"
+          ]
+        },
+        "state": {
+          "aliases": [
+            "state",
+            "state of the bureau address (address private)",
+            "state (score rank table)"
+          ]
+        },
+        "employer": {
+          "aliases": [
+            "employer",
+            "employer name"
+          ]
+        },
+        "occupation": {
+          "aliases": [
+            "occupation",
+            "occupation as stated by lender forms"
+          ]
+        },
+        "new to credit": {
+          "aliases": [
+            "new to credit",
+            "new to credit (ntc)"
+          ]
+        }
+      },
+      "6": {
+        "score": {
+          "aliases": [
+            "score",
+            "credit score",
+            "latest score",
+            "bureau score"
+          ]
+        },
+        "overdue total": {
+          "aliases": [
+            "overdue, all accounts",
+            "total overdue (inr)",
+            "total overdue",
+            "overdue (all accounts)"
+          ]
+        },
+        "accounts with overdue": {
+          "aliases": [
+            "accounts with overdue now",
+            "overdue accounts (summary)"
+          ]
+        },
+        "max dpd": {
+          "aliases": [
+            "max dpd (accounts)",
+            "max dpd ever",
+            "max dpd",
+            "maximum dpd"
+          ]
+        },
+        "dpd months": {
+          "aliases": [
+            "months with dpd above 0",
+            "months with dpd > 0",
+            "months with dpd>0",
+            "months with dpd > 0 (all accounts, all history)"
+          ]
+        },
+        "dpd months recent": {
+          "patterns": [
+            "^months with dpd (?:above 0|> ?0) in the last \\d+ reported months\\b",
+            "^latest \\d+ months dpd > ?0"
+          ]
+        },
+        "written off or settled": {
+          "aliases": [
+            "accounts written off or settled (any time)",
+            "written off / settled accounts",
+            "written off or settled accounts"
+          ]
+        },
+        "enquiries": {
+          "aliases": [
+            "enquiries listed",
+            "enquiries in latest report",
+            "bureau enquiries",
+            "enquiries on the latest table fetch"
+          ]
+        },
+        "active accounts": {
+          "aliases": [
+            "active",
+            "active accounts"
+          ]
+        },
+        "card limit total": {
+          "aliases": [
+            "sum of limits",
+            "active credit card limit (inr)"
+          ]
+        },
+        "card balance total": {
+          "aliases": [
+            "sum of balances",
+            "active credit card balance (inr)"
+          ]
+        },
+        "card utilisation": {
+          "aliases": [
+            "card utilisation (cards with a printed limit)",
+            "credit card utilisation (%)",
+            "card utilisation"
+          ]
+        },
+        "state": {
+          "aliases": [
+            "state"
+          ]
+        }
+      },
+      "7": {
+        "enquiries in window": {
+          "aliases": [
+            "enquiries, window",
+            "bureau enquiries, window total"
+          ]
+        },
+        "loan application steps": {
+          "aliases": [
+            "loan application steps"
+          ]
+        }
+      },
+      "8": {
+        "emi total": {
+          "aliases": [
+            "total monthly emi, active loans (inr)",
+            "emi sum, active loans (reported)",
+            "emi total"
+          ]
+        },
+        "instalment fields sum": {
+          "patterns": [
+            "^sum of populated instalment fields"
+          ]
+        },
+        "emi to income": {
+          "aliases": [
+            "emi to income ratio",
+            "emi to income"
+          ]
+        }
+      },
+      "9": {
+        "salary credits": {
+          "aliases": [
+            "salary credits read (sms names salary)",
+            "salary or business credits read",
+            "salary credits"
+          ]
+        }
+      },
+      "5": {
+        "bounce notices": {
+          "aliases": [
+            "bounce notices",
+            "emi or nach bounce notices",
+            "ecs bounce notices"
+          ]
+        },
+        "overdue notices": {
+          "aliases": [
+            "overdue or collection notices",
+            "overdue notices",
+            "collection notices"
+          ]
+        }
+      }
+    }
+  }
+}

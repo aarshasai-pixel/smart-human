@@ -11,14 +11,36 @@ resolve(ctx, any_id) -> {kind, id, exists, text, value, record} or {exists: Fals
   chk                       a checker finding (step 4) stored in the run
   user                      a user answer from memory
   find                      a finding of this run
+  f#### / d### / r_* / w###  dossier fact, derived number, public reference, web lookup (cards runs)
 """
+import re
+
 from smart_human.agent.model.ids import RAW_PREFIXES, prefix
+
+DOSSIER_ID = re.compile(r"^(f\d{4}[a-z]?|d\d{3}|w\d{3}|r_[a-z0-9_]+)$")
+
+
+def dossier_kind(any_id):
+    m = DOSSIER_ID.match(str(any_id or ""))
+    if not m:
+        return ""
+    s = m.group(1)
+    if s.startswith("f"):
+        return "dossier_fact"
+    if s.startswith("d"):
+        return "dossier_derived"
+    if s.startswith("w"):
+        return "dossier_web"
+    return "dossier_ref"
 
 
 def resolve(ctx, any_id):
     p = prefix(any_id)
     no = lambda why: dict(id=any_id, kind=p, exists=False, reason=why)
     try:
+        kind = dossier_kind(any_id)
+        if kind:
+            return _resolve_dossier(ctx, any_id, kind, no)
         if p in RAW_PREFIXES:
             if ctx.t1 is None:
                 return no("raw index not built")
@@ -75,3 +97,44 @@ def resolve(ctx, any_id):
     except (KeyError, ValueError, IndexError, TypeError) as e:
         return no(f"bad id: {e}")
     return no(f"unknown ID prefix {p!r}")
+
+
+def _resolve_dossier(ctx, any_id, kind, no):
+    if kind == "dossier_fact":
+        rec = ctx.get("dossier/facts.json") or {}
+        row = next((r for r in rec.get("facts") or [] if r.get("fid") == any_id), None)
+        if not row:
+            from smart_human.agent.dossier.prepare import load_run
+            d = load_run(ctx)
+            row = d["facts"].get(any_id) if d else None
+        if not row:
+            return no("no such dossier fact")
+        return dict(id=any_id, kind=kind, exists=True, text=f"{row.get('item')} {row.get('field')} {row.get('value')}",
+                    value=row.get("number") if row.get("number") is not None else row.get("value"), record=row)
+    if kind == "dossier_derived":
+        rec = ctx.get("dossier/derived.json") or {}
+        row = next((r for r in rec.get("derived") or [] if r.get("did") == any_id), None)
+        if not row:
+            return no("no such derived number")
+        if not row.get("formula") or not row.get("sources"):
+            return no("a d### id must carry its formula and input ids")
+        return dict(id=any_id, kind=kind, exists=True, text=f"{row.get('name')} = {row.get('formula')}",
+                    value=row.get("value"), record=row)
+    if kind == "dossier_ref":
+        try:
+            ref = ctx.assets.json("reference.json")
+        except Exception:
+            ref = {}
+        row = (ref.get("values") or {}).get(any_id)
+        if not row:
+            return no("no such public reference value")
+        rec = dict(row, illustrative=True, id=any_id)
+        return dict(id=any_id, kind=kind, exists=True, text=f"{row.get('label')} {row.get('value')} {row.get('unit')}",
+                    value=row.get("value"), record=rec)
+    rec = next((r for r in (ctx.get("dossier/web.json") or {}).get("values") or [] if r.get("id") == any_id), None)
+    if not rec:
+        rec = (ctx.get("dossier/web.json") or {}).get(any_id) if isinstance(ctx.get("dossier/web.json"), dict) else None
+    if not rec:
+        return no("no such web lookup value")
+    return dict(id=any_id, kind=kind, exists=True, text=str(rec.get("text") or rec.get("value") or ""),
+                value=rec.get("value"), record=rec)

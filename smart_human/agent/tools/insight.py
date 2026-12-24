@@ -8,7 +8,7 @@ Context and reading (plan TOOL steps and agents):
 
 Code steps (plan TOOL steps only; no agent gets them):
   insight_coverage       step 6: areas with data but no coverage, and weak coverage
-  insight_dedupe_tier0   steps 7-8: findings that share a key; the exact T6 checks again on every open finding
+  insight_dedupe_tier0   steps 7-8: link findings that share a key (related). Merging them is not done here.
   insight_safety_order   steps 10 and 12: ordering for review (the safety rules are not written yet)
   insight_close          step 15: A8, costs, the context handed to review
   insight_send           step 14: refuses while placeholders are in use; the outbox is not built yet
@@ -648,8 +648,8 @@ def register(reg):
              roles=("auditor", "writer"))(list_findings)
     reg.tool("insight_coverage", "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two "
              "searches. Also returns findings: how many findings this run has stored so far.", schema({}, []), llm=False)(coverage_check)
-    reg.tool("insight_dedupe_tier0", "Steps 7-8: link findings that share a key and run the exact T6 checks again on every open "
-             "finding; a finding that fails is held.", schema({}, []), llm=False)(dedupe_tier0)
+    reg.tool("insight_dedupe_tier0", "Steps 7-8: link findings that share a key by writing them into related. "
+             "It does not re-run T6 and it does not merge findings.", schema({}, []), llm=False)(dedupe_tier0)
     reg.tool("insight_safety_order", "Steps 10 and 12: order the findings for review and write the review bundle (safety rules not "
              "built yet).", schema({}, []), llm=False)(safety_order)
     reg.tool("insight_audit_settle", "After one finding's audit: if it is still proposed with no verdict, hold it as audit_incomplete, "

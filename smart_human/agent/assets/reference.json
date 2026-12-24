@@ -1,0 +1,199 @@
+{
+  "_note": "PLACEHOLDER VALUES - verify before sending. Typical public Indian market figures used only for ILLUSTRATIVE savings, the way the Opus baseline marks rates as 'public'. Replace each value with a sourced figure (and date) from your rates team or a web lookup, and keep the ids stable: prompts and formulas cite them. Values added 2026-12-11 from the figures the Opus baseline used; still unverified.",
+  "as_of": "2026-12 (unverified)",
+  "values": {
+    "r_bank_home_loan_rate": {
+      "value": 8.5,
+      "unit": "% a year",
+      "label": "typical bank home-loan rate, 750+ score"
+    },
+    "r_nbfc_home_loan_rate": {
+      "value": 11.0,
+      "unit": "% a year",
+      "label": "typical NBFC / HFC home-loan rate"
+    },
+    "r_bank_lap_msme_rate": {
+      "value": 11.0,
+      "unit": "% a year",
+      "label": "typical bank loan-against-property / MSME secured rate"
+    },
+    "r_nbfc_secured_business_rate": {
+      "value": 16.0,
+      "unit": "% a year",
+      "label": "typical NBFC secured business-loan rate"
+    },
+    "r_unsecured_business_rate": {
+      "value": 20.0,
+      "unit": "% a year",
+      "label": "typical unsecured small-business loan rate"
+    },
+    "r_bank_personal_loan_rate": {
+      "value": 11.5,
+      "unit": "% a year",
+      "label": "typical bank personal-loan rate, good score"
+    },
+    "r_nbfc_personal_loan_rate": {
+      "value": 18.0,
+      "unit": "% a year",
+      "label": "typical NBFC / app personal-loan rate"
+    },
+    "r_credit_card_rate": {
+      "value": 42.0,
+      "unit": "% a year",
+      "label": "typical credit-card revolving rate"
+    },
+    "r_bank_gold_loan_rate": {
+      "value": 9.5,
+      "unit": "% a year",
+      "label": "typical bank gold-loan rate"
+    },
+    "r_nbfc_gold_loan_rate": {
+      "value": 14.0,
+      "unit": "% a year",
+      "label": "typical NBFC gold-loan rate"
+    },
+    "r_bank_auto_loan_rate": {
+      "value": 9.0,
+      "unit": "% a year",
+      "label": "typical bank new-car loan rate"
+    },
+    "r_two_wheeler_loan_rate": {
+      "value": 14.0,
+      "unit": "% a year",
+      "label": "typical two-wheeler loan rate"
+    },
+    "r_savings_account_rate": {
+      "value": 2.75,
+      "unit": "% a year",
+      "label": "typical large-bank savings rate"
+    },
+    "r_fd_rate": {
+      "value": 6.5,
+      "unit": "% a year",
+      "label": "typical 1-year bank FD rate"
+    },
+    "r_liquid_fund_return": {
+      "value": 6.5,
+      "unit": "% a year",
+      "label": "typical liquid-fund return"
+    },
+    "r_balance_transfer_fee_pct": {
+      "value": 0.5,
+      "unit": "% of loan",
+      "label": "typical balance-transfer processing fee"
+    },
+    "r_bounce_charge": {
+      "value": 600,
+      "unit": "INR per bounce",
+      "label": "typical lender EMI-bounce charge before GST"
+    },
+    "r_late_fee_card": {
+      "value": 750,
+      "unit": "INR",
+      "label": "typical card late fee, mid-size bill"
+    },
+    "r_card_utilisation_target": {
+      "value": 30,
+      "unit": "%",
+      "label": "utilisation commonly advised for a healthy score"
+    },
+    "r_emergency_fund_months": {
+      "value": 6,
+      "unit": "months of spend",
+      "label": "common emergency-fund guideline"
+    },
+    "r_term_cover_income_multiple": {
+      "value": 10,
+      "unit": "x annual income",
+      "label": "common term-cover guideline"
+    },
+    "r_80c_limit": {
+      "value": 150000,
+      "unit": "INR a year",
+      "label": "Section 80C limit (old regime)"
+    },
+    "r_24b_limit": {
+      "value": 200000,
+      "unit": "INR a year",
+      "label": "Section 24(b) self-occupied home-loan interest limit (old regime)"
+    },
+    "r_80d_limit_self": {
+      "value": 25000,
+      "unit": "INR a year",
+      "label": "Section 80D health premium limit, self/family under 60 (old regime)"
+    },
+    "r_card_finance_charge_monthly": {
+      "value": 3.6,
+      "unit": "% a month",
+      "label": "typical card finance charge on unpaid dues (3.5-3.75% a month)"
+    },
+    "r_gst_rate": {
+      "value": 18,
+      "unit": "%",
+      "label": "GST on bank and lender fees, charges and card interest"
+    },
+    "r_used_car_loan_rate": {
+      "value": 13.0,
+      "unit": "% a year",
+      "label": "typical used-car loan rate"
+    },
+    "r_foreclosure_fee_fixed_pct": {
+      "value": 4.0,
+      "unit": "% of principal prepaid",
+      "label": "typical NBFC foreclosure charge on a fixed-rate or business loan (2-5%)"
+    },
+    "r_80tta_limit": {
+      "value": 10000,
+      "unit": "INR a year",
+      "label": "Section 80TTA savings-interest deduction limit (old regime, under 60)"
+    },
+    "r_80ttb_limit": {
+      "value": 50000,
+      "unit": "INR a year",
+      "label": "Section 80TTB interest deduction limit for senior citizens (old regime)"
+    },
+    "r_min_balance_charge": {
+      "value": 300,
+      "unit": "INR a month",
+      "label": "typical savings-account minimum-balance shortfall charge (varies widely by bank)"
+    }
+  },
+  "rules": [
+    {
+      "id": "rule_floating_foreclosure",
+      "text": "RBI: no foreclosure or prepayment charge on floating-rate term loans to individual borrowers for non-business purposes. Verify current scope before citing."
+    },
+    {
+      "id": "rule_settled_status",
+      "text": "A 'settled' status on a bureau report usually hurts approvals more than 'closed'; paying the settlement shortfall and getting the lender to report 'closed' is the usual fix."
+    },
+    {
+      "id": "rule_bureau_dispute",
+      "text": "Errors on a credit report can be disputed with the bureau online; the lender must confirm or correct."
+    },
+    {
+      "id": "rule_enquiries",
+      "text": "Several hard enquiries in a short time can lower a score and signal credit hunger; space applications out."
+    },
+    {
+      "id": "rule_home_loan_joint",
+      "text": "Each co-owner who is also a co-borrower can claim home-loan interest (24(b)) and principal (80C) on their own share, each up to the limits, under the old regime."
+    },
+    {
+      "id": "rule_let_out_interest",
+      "text": "On a let-out property, home-loan interest is set against the rent; the loss that can be set off against other income is capped at 2 lakh a year."
+    },
+    {
+      "id": "rule_free_look",
+      "text": "A new insurance policy has a free-look period (30 days for most policies from 2024) in which it can be cancelled for a refund of the premium less small charges; verify for the policy type."
+    },
+    {
+      "id": "rule_esic_benefit",
+      "text": "ESIC medical and cash benefits depend on contributions having been paid for the contribution period; missing employer contributions can cut them."
+    },
+    {
+      "id": "rule_paise_units",
+      "text": "Payment-gateway and app tables often store amounts in paise (100 = 1 rupee); a figure 'as stored' with unit not stated is not a verified rupee amount."
+    }
+  ]
+}
