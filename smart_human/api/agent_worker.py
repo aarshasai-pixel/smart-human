@@ -46,9 +46,17 @@ def run_investigate(svc, user, context_id):
     ctx = svc.context(user, context_id)
     ctx.trace.step = "investigator"
     s05_investigator.run(ctx)
-    insight.coverage_check(ctx, {})
-    insight.dedupe_tier0(ctx, {})
-    insight.safety_order(ctx, {})
+    from smart_human.agent.dossier.prepare import investigator_mode
+    if investigator_mode(ctx) == "cards":
+        from smart_human.agent.steps import s06_coverage, s07_dedupe, s08_tier0, s12_ordering
+        s06_coverage.run(ctx)
+        s07_dedupe.run(ctx)
+        s08_tier0.run(ctx)
+        s12_ordering.run(ctx)
+    else:
+        insight.coverage_check(ctx, {})
+        insight.dedupe_tier0(ctx, {})
+        insight.safety_order(ctx, {})
     summary = dict(context_id=ctx.run.run_id, findings=len(ctx.rows("findings.jsonl")),
                    coverage=len(ctx.rows("coverage.jsonl")), tool_calls=sum(1 for e in ctx.trace.read() if e.get("tool")))
     ctx.put("investigate_summary.json", summary)
@@ -61,6 +69,10 @@ def run_investigate(svc, user, context_id):
     # "ready" first: an audit that finishes at once checks this before asking for the review
     active.set_status(ctx.runs, user, ctx.run.run_id, "ready")
     proposed = [f for f in ctx.rows("findings.jsonl") if f.get("status") == "proposed"]
+    if investigator_mode(ctx) == "cards":
+        from smart_human.agent.steps.s_cards_package import send_ids
+        allow = set(send_ids(ctx))
+        proposed = [f for f in proposed if f["finding_id"] in allow]
     for f in proposed:
         fid = f["finding_id"]
         body = request_body(ctx.run.run_id, "smart-human-insights", "batch", intent="insight_audit_finding",
