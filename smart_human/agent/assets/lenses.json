@@ -1,0 +1,36 @@
+{
+ "lenses": [
+  {
+   "id": "debt_cost",
+   "question": "Where is this person paying more interest or fees on debt than they need to, and what is the cheapest way out?"
+  },
+  {
+   "id": "credit_health",
+   "question": "What in the credit history (settled/written-off accounts, DPD, enquiries, utilisation, errors) blocks better rates or approvals, and how is it fixed?"
+  },
+  {
+   "id": "payments_risk",
+   "question": "Which payments are being missed, bounced, or at risk, and what would stop it happening again?"
+  },
+  {
+   "id": "cash_and_savings",
+   "question": "How does money come in and go out, is there a buffer, and is any cash idle or badly placed?"
+  },
+  {
+   "id": "protection",
+   "question": "What happens to this person's debts and household if income stops or a health event hits; what cover exists?"
+  },
+  {
+   "id": "tax_and_compliance",
+   "question": "What tax, GST, notice or deduction issue is visible, and what should they do before a deadline?"
+  },
+  {
+   "id": "data_and_identity",
+   "question": "What in the profile looks wrong, unexplained, not theirs, or missing (loans seen in messages but not on the bureau, unknown owners)?"
+  },
+  {
+   "id": "spending_and_fees",
+   "question": "Which bank, card, loan or bill charges, duplicate mandates or plans cost money that a simple change would stop, using only recurring merchant charges (P### payees are people)?"
+  }
+ ]
+}

@@ -107,7 +107,8 @@ class MockProvider(Provider):
         extra = ""
         last_err = None
         for attempt in range(retries + 1):
-            spec = self.script.get(role) or self.script.get("json") or {}
+            spec = (self.script.get(role) or self.script.get(str(role).split(":")[0])
+                    or self.script.get("json") or {})
             if callable(spec):
                 parsed = spec(user + extra)
             elif isinstance(spec, dict):
