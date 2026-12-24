@@ -46,6 +46,7 @@ llm          = "gemini"                  # Vertex AI in goodscore-stage ([llm] m
 worker_url   = "https://smart-human-agent-worker-lvtccjnlha-el.a.run.app/v1/insight-worker/investigate"
 tasks_queue  = "projects/goodscore-stage/locations/asia-south1/queues/smart-human-insight"
 platform_api = "https://agent-platform-api.stage.goodscore.io"   # config + requests API; dashboard is agt-platform-dash.stage.goodscore.io
+investigator_mode = "sessions"   # sessions | single | cards; set cards only after the owner merges and agrees
 
 [stage]
 # Stage users: a user ID finds the uploaded profile page and the raw data (smart_human/agent/sources/stage.py).
