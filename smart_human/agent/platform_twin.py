@@ -339,7 +339,8 @@ def dump_trace(ctx, out_dir, log):
 
 def summarise(ctx):
     findings = ctx.rows("findings.jsonl")
-    sessions = (ctx.get("investigator_sessions.json") or {}).get("sessions") or []
+    inv = ctx.get("investigator_sessions.json") or {}
+    sessions = inv.get("sessions") or []
     verdicts = {}
     for f in findings:
         v = (f.get("verification") or {}).get("verdict") or ""
@@ -359,18 +360,31 @@ def summarise(ctx):
         src = ctx.source.stage_report() or {}
     except Exception:
         src = {}
+    bundle = ctx.get("review_bundle.json") or {}
+    counts = bundle.get("counts") or {}
+    cached_in = cached = 0
+    for e in ctx.trace.read():
+        u = (e.get("detail") or {}).get("usage") or {}
+        cached_in += int(u.get("input") or 0)
+        cached += int(u.get("cached") or 0)
     return dict(
         context_id=ctx.run.run_id,
         source_mode=src.get("mode") or ("fixture" if getattr(ctx.source, "is_fixture", False) else "other"),
+        investigator_mode=inv.get("mode") or (ctx.cfg.extra or {}).get("investigator_mode") or "sessions",
         sessions=len(sessions),
         session_names=[s.get("session") for s in sessions],
         session_stopped=[s.get("stopped") for s in sessions],
+        cards=inv.get("cards") or 0,
         findings=len(findings),
         draft=sum(1 for f in findings if f.get("status") == "draft"),
         proposed=sum(1 for f in findings if f.get("status") == "proposed"),
         passed=sum(1 for f in findings if f.get("status") == "passed"),
         held=sum(1 for f in findings if f.get("status") == "held"),
         removed=sum(1 for f in findings if f.get("status") == "removed"),
+        ready=counts.get("ready"),
+        did_not_finish=counts.get("did_not_finish", len(ctx.run.didnt_finish)),
+        send=sum(1 for f in findings if f.get("route") == "send"),
+        note=sum(1 for f in findings if f.get("route") == "note"),
         audited=sum(1 for f in findings if f.get("verification")),
         verdicts=verdicts,
         messages=len(ctx.rows("messages.jsonl")),
@@ -379,6 +393,8 @@ def summarise(ctx):
         llm_calls=llm_calls,
         llm_tokens=llm_tokens,
         llm_cost=round(llm_cost, 4),
+        cached_share=round(cached / cached_in, 4) if cached_in else 0.0,
+        cache_store_cost=round(float(getattr(ctx.llm, "cache_store_cost", 0) or 0), 6),
     )
 
 
@@ -431,6 +447,8 @@ def main(argv=None):
     ap.add_argument("--shared")
     ap.add_argument("--memory")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--investigator-mode", choices=("sessions", "single", "cards"),
+                    help="sessions (default), single, or cards; staging stays on sessions until the owner switches")
     a = ap.parse_args(argv)
     from smart_human.agent.context import AgentConfig
     from smart_human.config import settings
@@ -446,6 +464,9 @@ def main(argv=None):
     cfg.location = "global"
     cfg.worker_url = ""
     cfg.tasks_queue = ""
+    if a.investigator_mode:
+        cfg.extra = dict(cfg.extra or {})
+        cfg.extra["investigator_mode"] = a.investigator_mode
     out = run_twin(a.user, a.source, cfg, a.out, write_messages=not a.no_write)
     print(json.dumps(out.get("summary") or out, indent=1, default=str))
     return 0 if out.get("ok") else 1
