@@ -275,4 +275,9 @@ def run(ctx):
     stale = [f["source"] for f in fresh if f["stale"]]
     note = (f"cut-off {cutoff}; {sum(counts.values())} items; {len(missing)} missing source(s)"
             f"{'; stale: ' + ', '.join(stale) if stale else ''}; current state {len(cs.lines)} lines")
+    from smart_human.agent.dossier.prepare import investigator_mode, write_run
+    if investigator_mode(ctx) == "cards":
+        meta = write_run(ctx, today=cutoff)
+        if meta:
+            note += f"; dossier {meta['facts']} facts, {meta['derived']} derived"
     return dict(status="done", note=note, items=sum(counts.values()), missing=len(missing), current_state=len(cs.lines))

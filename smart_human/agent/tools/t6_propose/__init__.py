@@ -137,6 +137,11 @@ def propose(ctx, args):
         problems += C.c_subject(ctx, f)
         problems += C.c_card(ctx, f)
         problems += C.c_duplicate(ctx, f, f"{f.get('area')}:{C.norm_subject(f.get('subject') or 'general')}")
+        problems += C.c12_saving_not_stock(ctx, f, cache)
+        problems += C.c13_rate_on_nonbase(ctx, f, cache)
+        problems += C.c14_superseded(ctx, f, cache)
+        problems += C.c15_formula(ctx, f, cache)
+        problems += C.c16_check_first(ctx, f)
         if not problems:  # the support check costs an LLM call: only when everything exact has passed
             problems += C.c5_knowledge(ctx, f, cache)
     else:

@@ -1,0 +1,234 @@
+{
+ "searched_on": "2026-12-11",
+ "model": "gemini-3.1-flash-lite",
+ "values": {
+  "r_bank_home_loan_rate": {
+   "value": 8.63,
+   "range": "7.75% - 9.50%",
+   "as_of": "2026-12-11",
+   "source": "Paisabazaar / BankBazaar",
+   "placeholder_was": 8.5
+  },
+  "r_nbfc_home_loan_rate": {
+   "value": 11.0,
+   "range": "8.50% - 13.50%",
+   "as_of": "2026-12-11",
+   "source": "Bajaj Finserv / BankBazaar",
+   "placeholder_was": 11.0
+  },
+  "r_bank_lap_msme_rate": {
+   "value": 11.25,
+   "range": "8.50% - 14.00%",
+   "as_of": "2026-12-11",
+   "source": "Moneymaxfingrow / Smashora",
+   "placeholder_was": 11.0
+  },
+  "r_nbfc_secured_business_rate": {
+   "value": 18.0,
+   "range": "12.00% - 24.00%",
+   "as_of": "2026-12-11",
+   "source": "Clevercoins / Bankcreds",
+   "placeholder_was": 16.0
+  },
+  "r_unsecured_business_rate": {
+   "value": 18.25,
+   "range": "10.50% - 26.00%",
+   "as_of": "2026-12-11",
+   "source": "DMI Finance / Paisabazaar",
+   "placeholder_was": 20.0
+  },
+  "r_bank_personal_loan_rate": {
+   "value": 13.25,
+   "range": "9.99% - 16.50%",
+   "as_of": "2026-12-11",
+   "source": "ICICI Bank / Axis Bank",
+   "placeholder_was": 11.5
+  },
+  "r_nbfc_personal_loan_rate": {
+   "value": 20.5,
+   "range": "11.00% - 30.00%",
+   "as_of": "2026-12-11",
+   "source": "Ruloans / BankBazaar",
+   "placeholder_was": 18.0
+  },
+  "r_credit_card_rate": {
+   "value": 37.5,
+   "range": "30.00% - 45.00%",
+   "as_of": "2026-12-11",
+   "source": "Upstox / Livemint",
+   "placeholder_was": 42.0
+  },
+  "r_bank_gold_loan_rate": {
+   "value": 9.38,
+   "range": "8.75% - 10.00%",
+   "as_of": "2026-12-11",
+   "source": "ratescan.in / arthzo.com",
+   "placeholder_was": 9.5
+  },
+  "r_nbfc_gold_loan_rate": {
+   "value": 19.0,
+   "range": "12.00% - 26.00%",
+   "as_of": "2026-12-11",
+   "source": "goldloaninsider.com / apexinfluence.in",
+   "placeholder_was": 14.0
+  },
+  "r_bank_auto_loan_rate": {
+   "value": 9.85,
+   "range": "7.70% - 12.00%",
+   "as_of": "2026-12-11",
+   "source": "livemint.com / upstox.com",
+   "placeholder_was": 9.0
+  },
+  "r_two_wheeler_loan_rate": {
+   "value": 18.25,
+   "range": "7.50% - 29.00%",
+   "as_of": "2026-12-11",
+   "source": "ratescan.in / bankbazaar.com",
+   "placeholder_was": 14.0
+  },
+  "r_savings_account_rate": {
+   "value": 2.5,
+   "range": "2.50% - 2.50%",
+   "as_of": "2026-12-11",
+   "source": "bankopedia.co.in / icici.bank.in",
+   "placeholder_was": 2.75
+  },
+  "r_fd_rate": {
+   "value": 6.88,
+   "range": "6.25% - 7.50%",
+   "as_of": "2026-12-11",
+   "source": "upstox.com / finbrosfinance.com",
+   "placeholder_was": 6.5
+  },
+  "r_liquid_fund_return": {
+   "value": 6.65,
+   "range": "6.10% - 7.20%",
+   "as_of": "2026-12-11",
+   "source": "fundsageai.com / gayatrifin.com",
+   "placeholder_was": 6.5
+  },
+  "r_bounce_charge": {
+   "value": 650.0,
+   "range": "300-1000",
+   "as_of": "2026-12-11",
+   "source": "pocketly.in / credithelpindia.com",
+   "placeholder_was": 600
+  },
+  "r_late_fee_card": {
+   "value": 750.0,
+   "range": "500-1000",
+   "as_of": "2026-12-11",
+   "source": "moneypundit.in / gromo.in",
+   "placeholder_was": 750
+  },
+  "r_80c_limit": {
+   "value": 150000.0,
+   "range": "150000-150000",
+   "as_of": "2026-12-11",
+   "source": "filingbase.in",
+   "placeholder_was": 150000
+  },
+  "r_24b_limit": {
+   "value": 200000.0,
+   "range": "200000-200000",
+   "as_of": "2026-12-11",
+   "source": "taxaj.com",
+   "placeholder_was": 200000
+  },
+  "r_80d_limit_self": {
+   "value": 25000.0,
+   "range": "25000-25000",
+   "as_of": "2026-12-11",
+   "source": "taxaj.com",
+   "placeholder_was": 25000
+  },
+  "r_card_finance_charge_monthly": {
+   "value": 3.625,
+   "range": "3.5-3.75",
+   "as_of": "2026-12-11",
+   "source": "unfilteredmoney.com",
+   "placeholder_was": 3.6
+  },
+  "r_gst_rate": {
+   "value": 18.0,
+   "range": "18-18",
+   "as_of": "2026-12-11",
+   "source": "busy.in",
+   "placeholder_was": 18
+  },
+  "r_used_car_loan_rate": {
+   "value": 13.5,
+   "range": "10-17",
+   "as_of": "2026-12-11",
+   "source": "hooter.in / bankcreds.com",
+   "placeholder_was": 13.0
+  },
+  "r_foreclosure_fee_fixed_pct": {
+   "value": 3.5,
+   "range": "2-5",
+   "as_of": "2026-12-11",
+   "source": "Various NBFC/Bank policies",
+   "placeholder_was": 4.0
+  },
+  "r_80tta_limit": {
+   "value": 10000.0,
+   "range": "10000",
+   "as_of": "2026-12-11",
+   "source": "Income Tax Act",
+   "placeholder_was": 10000
+  },
+  "r_80ttb_limit": {
+   "value": 50000.0,
+   "range": "50000",
+   "as_of": "2026-12-11",
+   "source": "Income Tax Act",
+   "placeholder_was": 50000
+  },
+  "r_min_balance_charge": {
+   "value": 350.0,
+   "range": "100-600",
+   "as_of": "2026-12-11",
+   "source": "Various Bank policies",
+   "placeholder_was": 300
+  }
+ },
+ "rejected": [
+  {
+   "id": "r_balance_transfer_fee_pct",
+   "value": 2.0,
+   "placeholder": 0.5
+  }
+ ],
+ "queries": [
+  "current bank home loan interest rates India December 2026 750+ score",
+  "typical NBFC home loan interest rates India December 2026",
+  "bank loan against property MSME interest rates India December 2026",
+  "NBFC secured business loan interest rates India December 2026",
+  "unsecured small business loan interest rates India December 2026",
+  "bank personal loan interest rates India December 2026 good score",
+  "NBFC personal loan interest rates India December 2026",
+  "typical credit card revolving interest rate India December 2026",
+  "typical bank gold loan interest rate India December 2026",
+  "typical NBFC gold loan interest rate India December 2026",
+  "typical bank new car loan interest rate India December 2026",
+  "typical two wheeler loan interest rate India December 2026",
+  "typical large bank savings account interest rate India December 2026",
+  "typical 1 year bank FD interest rate India December 2026",
+  "typical liquid fund 1 year return India December 2026",
+  "typical balance transfer processing fee percentage India 2026",
+  "typical EMI bounce charge India 2026 INR",
+  "typical credit card late payment fee India 2026 mid-size bill",
+  "Section 80C limit FY 2026-27",
+  "Section 24b self-occupied home loan interest limit 2026-27",
+  "Section 80D health insurance premium limit self family under 60 2026-27",
+  "typical credit card finance charge monthly India 2026",
+  "GST rate on bank and lender fees India 2026",
+  "typical used car loan interest rate India 2026",
+  "typical NBFC foreclosure charge fixed rate loan percentage 2026",
+  "Section 80TTA deduction limit 2026",
+  "Section 80TTB deduction limit 2026",
+  "typical savings account minimum balance shortfall charge India 2026"
+ ],
+ "_note": "Grounded Google Search via Vertex; sources are as named by the model (no source links returned).",
+ "cost_usd": 0.0098
+}
