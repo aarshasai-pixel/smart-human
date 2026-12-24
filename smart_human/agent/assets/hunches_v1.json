@@ -409,7 +409,8 @@
    "ask": null,
    "area": "savings",
    "area_rule": "direct",
-   "library_group": "savings"
+   "library_group": "savings",
+   "merged_into": "idle_cash_vs_costly_debt"
   },
   {
    "id": "deposit_vs_loan_same_body",
@@ -733,7 +734,8 @@
    "ask": "Is that balance needed for the business or a planned expense?",
    "area": "savings",
    "area_rule": "group:savings",
-   "library_group": "savings"
+   "library_group": "savings",
+   "merged_into": "idle_cash_vs_costly_debt"
   },
   {
    "id": "settled_or_written_off",
@@ -997,7 +999,8 @@
    "ask": "Has the lender offered a rate switch, and at what fee?",
    "area": "costly_loan",
    "area_rule": "group:debt",
-   "library_group": "debt"
+   "library_group": "debt",
+   "merged_into": "rate_gap_same_lender"
   },
   {
    "id": "prepay_order_by_cost",
@@ -2775,5 +2778,10 @@
    "area_rule": "direct",
    "library_group": "income"
   }
- ]
+ ],
+ "merged_near_duplicates": {
+  "idle_cash_vs_loan": "idle_cash_vs_costly_debt",
+  "idle_cash_vs_debt": "idle_cash_vs_costly_debt",
+  "same_lender_rate_gap": "rate_gap_same_lender"
+ }
 }

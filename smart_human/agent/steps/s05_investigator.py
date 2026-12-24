@@ -385,10 +385,15 @@ def _sessions(ctx):
 def run(ctx, mode="deep", extra=""):
     if ctx.llm is None:
         return dict(status="skipped", note="no LLM provider configured")
+    from smart_human.agent.dossier.prepare import investigator_mode
+    mode_sw = investigator_mode(ctx)
+    if mode_sw == "cards" and not extra:
+        from smart_human.agent.steps.s05_cards import run as cards_run
+        return cards_run(ctx)
     if ctx.assets.prompt_is_placeholder("investigator") and getattr(ctx.llm, "name", "") != "mock":
         ctx.trace.event(tool="step:investigator", note="skipped: prompts/investigator.md is a placeholder")
         return dict(status="skipped", note="investigator prompt is a placeholder")
-    single = bool(extra) or (_cfg(ctx).get("mode") == "single") or (ctx.cfg.extra or {}).get("investigator_mode") == "single"
+    single = bool(extra) or (_cfg(ctx).get("mode") == "single") or mode_sw == "single"
     rows = _single(ctx, mode, extra) if single else _sessions(ctx)
     ctx.put("investigator_sessions.json", dict(mode="single" if single else "sessions", sessions=rows))
     findings = ctx.rows("findings.jsonl")

@@ -82,6 +82,7 @@ class AgentConfig:
                     extra=dict(platform_api=getattr(s, "agent_platform_api", "") or ""))
         extra = dict(base.get("extra") or {})
         extra.setdefault("platform_api", getattr(s, "agent_platform_api", "") or "")
+        extra.setdefault("investigator_mode", getattr(s, "agent_investigator_mode", "") or "sessions")
         base["extra"] = extra
         base.update({k: v for k, v in over.items() if v is not None})
         return cls(**base)
