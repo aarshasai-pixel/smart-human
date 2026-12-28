@@ -70,3 +70,23 @@ def test_twin_runs_cards_mode_on_test01(tmp_path, test01):
     assert summary["cards"] >= 1
     assert "cached_share" in summary and "send" in summary
     assert (tmp_path / "twin-cards" / "twin_summary.json").exists()
+
+
+def test_twin_runs_platform_cards_on_test01(tmp_path, test01):
+    from tests.agent.test_cards import _script
+    cfg = config(tmp_path, llm="mock", allow_real_users=False)
+    cfg.extra = dict(investigator_mode="platform_cards")
+    script = _script(fix_empty=False)
+    script["finding_support"] = {"verdicts": []}
+    script["group"] = {"stories": []}
+    script["repeats"] = {"stories": []}
+    script["consolidate"] = {"insights": []}
+    script["prioritize"] = {"order": []}
+    script["auditor"] = lambda messages: {"calls": [{"name": "submit_verdict", "args": {
+        "finding_id": "x", "verdict": "hold", "reason": "mock", "reason_code": "evidence_conflict"}}]}
+    out = run_twin("TEST01", f"facts_v1:{test01}", cfg, str(tmp_path / "twin-platform"),
+                   llm=MockProvider(script), write_messages=False)
+    assert out["ok"] is True
+    summary = out["summary"]
+    assert summary["investigator_mode"] == "platform_cards"
+    assert (tmp_path / "twin-platform" / "twin_summary.json").exists()

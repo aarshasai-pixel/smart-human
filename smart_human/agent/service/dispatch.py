@@ -21,17 +21,29 @@ def _transient(e):
     return mod.startswith("google.api_core") or mod.startswith("google.cloud") or isinstance(e, (ConnectionError, TimeoutError))
 
 
+CARDS_STAGE_STEPS = (
+    "cards_understand", "cards_sweep", "cards_explore", "cards_specialist", "cards_gap",
+    "cards_group", "cards_repeats", "cards_consolidate", "cards_prioritize",
+)
+
+
 def _role_from_step(step):
     if not step:
         return None
     s = str(step)
     if s in ("investigator", "g", "cross") or s.startswith("g_") or s.startswith("group:") or s == "area_investigator":
         return "investigator"
+    if s in CARDS_STAGE_STEPS:
+        return "cards_stage"
+    if s == "card_investigator":
+        return "card"
+    if s == "finding_support":
+        return "finding_support"
     if "auditor" in s:
         return "auditor"
     if "writer" in s:
         return "writer"
-    return s if s in ("investigator", "auditor", "writer") else None
+    return s if s in ("investigator", "auditor", "writer", "cards_stage", "card", "finding_support") else None
 
 
 def handle(svc, method, path, headers, body_bytes):
@@ -77,6 +89,10 @@ def handle(svc, method, path, headers, body_bytes):
     if role:
         roles = ctx.assets.json("roles.toml")
         allowed = (roles.get(role) or {}).get("tools")
+        if role == "card":
+            ctx.state["_session_phase"] = "card"
+        elif role in ("cards_stage", "finding_support"):
+            ctx.state["_session_phase"] = None
     res = ctx.tools.call(ctx, route.tool, body, role=role, allowed=allowed)
     if role == "investigator" and isinstance(res, dict):
         from smart_human.agent.llm.agent_loop import status_line

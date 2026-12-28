@@ -7,4 +7,4 @@ A later step merges each story into one message per distinct decision, keeping e
 
 Every id must appear in exactly one story. A story may have one id.
 
-Return: {"reasoning": "...", "stories": [{"label": "short: root cause + account", "ids": ["c003", "c017"]}]}
+Return: {"reasoning": "...", "stories": [{"label": "short: root cause + account", "ids": ["find:...", "find:..."]}]}

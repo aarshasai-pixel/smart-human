@@ -100,7 +100,7 @@ SCHEMA = {
         "profile_from_firestore": ("profile_from_firestore", bool, False),
         "worker_url": ("agent_worker_url", str, ""),                # investigator worker URL Cloud Tasks calls
         "tasks_queue": ("agent_tasks_queue", str, ""),              # Cloud Tasks queue for the investigator worker
-        "investigator_mode": ("agent_investigator_mode", str, "sessions"),  # sessions | single | cards; cards only after the owner switches staging
+        "investigator_mode": ("agent_investigator_mode", str, "sessions"),  # sessions | single | cards | platform_cards
     },
     # stage users (smart_human/agent/sources/stage.py): a user ID is enough to find the profile page and the raw data
     "stage": {

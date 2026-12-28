@@ -25,9 +25,12 @@ def _script(fix_empty=True):
     def card(user):
         n["card"] += 1
         if fix_empty and n["card"] == 1:
-            return {"action": "final", "answer": "yes", "candidate": _cand("")}
-        return {"action": "final", "answer": "yes",
-                "candidate": _cand("1. Read the cited line.\n2. Keep the latest figure.")}
+            cand = _cand("")
+            cand["title"] = "Check the cited profile line empty"
+            return {"action": "final", "answer": "yes", "candidate": cand}
+        cand = _cand("1. Read the cited line.\n2. Keep the latest figure.")
+        cand["title"] = f"Check the cited profile line {n['card']}"
+        return {"action": "final", "answer": "yes", "candidate": cand}
 
     return {
         "understand": {"summary": "fixture brief", "tensions": [], "interactions": [], "stands_out": [],

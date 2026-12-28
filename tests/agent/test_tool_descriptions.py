@@ -36,7 +36,7 @@ def test_seed_and_local_declarations_use_the_same_text():
 
 def test_openapi_descriptions_match_the_shared_asset():
     desc = load()
-    doc = build("0.5.0")
+    doc = build("0.6.0")
     for item in doc["paths"].values():
         op = item["post"]
         tool = op["x-agent-platform"]["toolId"]

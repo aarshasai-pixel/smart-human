@@ -9,14 +9,17 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from smart_human.agent.dossier.calc import CalcError, evaluate
 from smart_human.agent.dossier.prepare import load_run
-from smart_human.agent.dossier.query_guard import query_problem
 from smart_human.agent.tools.t6_propose import propose as t6_propose
 
 LEDGER = ("ledger_and_unexplained", "cash_flow_by_month", "spending", "obligations", "income",
           "accounts_and_balances", "ledger", "cash_flow")
 GROUPS = ("debt", "bureau", "income", "fees", "insurance", "bills", "legal", "savings", "lifestyle", "synthesis")
+
+
+def specialist_groups(ctx):
+    groups = cfg_of(ctx).get("specialist_groups")
+    return tuple(groups) if groups else GROUPS
 MSTOP = set("the a an of to and or in on for is are was be by with your you their this that it as at from has have not no".split())
 _LOCK = threading.RLock()
 
@@ -174,9 +177,9 @@ class Engine:
         self.derived = self.dossier.get("derived")
         self.text = self.dossier.get("text") or ""
         self.state_block = ((ctx.get("dossier/state.json") or {}).get("block") or "")
-        self.brief = {}
-        self.cands = {}
-        self.cards = []
+        self.brief = ctx.get("cards/brief.json") or {}
+        self.cands = ((ctx.get("cards/candidates.json") or {}).get("cands") or {})
+        self.cards = list((ctx.get("cards/specialists.json") or {}).get("cards") or [])
         self.errors = []
         self.t0 = time.time()
 
@@ -188,60 +191,56 @@ class Engine:
             rec = dict(c, id=cid, source=source, trail=trail, status="live")
             rec.setdefault("evidence_ids", [])
             self.cands[cid] = rec
+            self.ctx.put("cards/candidates.json", {"cands": self.cands})
             return cid
 
     def understand(self):
-        user = f"{self.text}\n\n---\nWrite the situation brief now."
-        self.brief = _ask(self.ctx, "understand", "understand", "Write the situation brief now.",
+        from smart_human.agent.tools.cards_stage import apply_understand, stage_input
+        got, _ = stage_input(self.ctx, "understand")
+        user = (got or {}).get("input") or "Write the situation brief now."
+        self.brief = _ask(self.ctx, "understand", "understand", user,
                           require=("summary",), cache="profile", prefix=self.text) or {
             "summary": "", "tensions": []}
-        self.ctx.put("cards/brief.json", self.brief)
+        apply_understand(self.ctx, self.brief)
 
     def sweep(self):
-        catalogue = (self.ctx.assets.json("catalogue.json") or {}).get("entries") or []
-        size = int(self.lim.get("sweep_batch_size") or 10)
-        batches = [catalogue[i:i + size] for i in range(0, len(catalogue), size)]
-        brief = _brief_text(self.brief)
+        from smart_human.agent.tools.cards_stage import answered_ids, apply_sweep, expected_ids, stage_input, sweep_parts
+        parts = sweep_parts(self.ctx)
 
-        def one(batch):
-            user = (f"{brief}\n\n## Catalogue patterns to check (answer every one)\n"
-                    f"{json.dumps(batch, ensure_ascii=False, indent=1)}")
-            return _ask(self.ctx, "sweep", "sweep", user, require=("items",), cache="profile", prefix=self.text)
+        def one(part):
+            got, _ = stage_input(self.ctx, "sweep", part)
+            user = (got or {}).get("input") or ""
+            res = _ask(self.ctx, "sweep", "sweep", user, require=("items",), cache="profile", prefix=self.text) or {"items": []}
+            missing = [i for i in expected_ids(self.ctx, "sweep", part) if i not in answered_ids("sweep", res)]
+            if missing:
+                again = _ask(self.ctx, "sweep", "sweep", user + "\n\nAnswer only these catalogue ids: " + ", ".join(missing),
+                             require=("items",), cache="profile", prefix=self.text) or {"items": []}
+                have = {i.get("catalogue_id"): i for i in res.get("items") or []}
+                for item in again.get("items") or []:
+                    have[item.get("catalogue_id")] = item
+                res = dict(res, items=list(have.values()))
+            still = [i for i in expected_ids(self.ctx, "sweep", part) if i not in answered_ids("sweep", res)]
+            for i in still:
+                self.ctx.run.didnt_finish.append(dict(item=i, reason=f"sweep did not answer {i}"))
+            return part, res
 
-        log = []
-        for res in _pmap(one, batches, int(self.lim.get("parallel") or 8)):
-            for item in (res or {}).get("items") or []:
-                ids = []
-                if item.get("verdict") == "applies":
-                    for c in item.get("candidates") or ([item["candidate"]] if item.get("candidate") else []):
-                        c = dict(c)
-                        c.setdefault("catalogue_id", item.get("catalogue_id"))
-                        cid = self.add_candidate(c, "sweep", catalogue_id=item.get("catalogue_id"))
-                        if cid:
-                            ids.append(cid)
-                log.append(dict(catalogue_id=item.get("catalogue_id"), verdict=item.get("verdict"),
-                                why=item.get("why"), evidence_ids=item.get("evidence_ids"), candidates=ids))
-        self.ctx.put("cards/sweep.json", {"items": log})
+        for part, res in _pmap(one, parts, int(self.lim.get("parallel") or 8)):
+            apply_sweep(self.ctx, res, part)
+        self.cands = ((self.ctx.get("cards/candidates.json") or {}).get("cands") or {})
 
     def explore(self):
-        lenses = (self.ctx.assets.json("lenses.json") or {}).get("lenses") or []
-        brief = _brief_text(self.brief)
+        from smart_human.agent.tools.cards_stage import apply_explore, lens_ids, stage_input
+        lenses = lens_ids(self.ctx)
 
-        def one(lens):
-            user = f"{brief}\n\n## Your lens: {lens['id']}\n{lens['question']}"
-            return lens["id"], _ask(self.ctx, f"explore:{lens['id']}", "explore", user, require=("candidates",),
-                                    cache="profile", prefix=self.text)
+        def one(lens_id):
+            got, _ = stage_input(self.ctx, "explore", lens_id)
+            user = (got or {}).get("input") or ""
+            return lens_id, _ask(self.ctx, f"explore:{lens_id}", "explore", user, require=("candidates",),
+                                 cache="profile", prefix=self.text)
 
-        log = {}
         for lens_id, res in _pmap(one, lenses, int(self.lim.get("parallel") or 8)):
-            ids = []
-            for c in (res or {}).get("candidates") or []:
-                c = dict(c, lens=lens_id)
-                cid = self.add_candidate(c, "explore", lens=lens_id)
-                if cid:
-                    ids.append(cid)
-            log[lens_id] = ids
-        self.ctx.put("cards/explore.json", {"by_lens": log})
+            apply_explore(self.ctx, res or {"candidates": []}, lens_id)
+        self.cands = ((self.ctx.get("cards/candidates.json") or {}).get("cands") or {})
 
     def breadth_merged(self):
         catalogue = (self.ctx.assets.json("catalogue.json") or {}).get("entries") or []
@@ -295,39 +294,27 @@ class Engine:
         lead_txt = "\n".join(f"- {r.get('id')} {r.get('text')}" for r in leads) or "- none"
 
         def one(gid):
-            lib = by.get(gid, [])
-            user = (f"{brief}\n\n## Your area group: {gid}\n\n## Specialist notes\n{_playbook(self.ctx, gid)}\n\n"
-                    f"## Known hunches for this area ({len(lib)})\n{_hunch_lines(lib) or '- none'}\n\n"
-                    f"## Checks code ran\n{lead_txt}\n\n"
-                    f"## Findings so far from the broad sweep and lenses ({len(live)})\n{findings or '- none'}")
-            return gid, _ask(self.ctx, f"hunch:{gid}", "hunch_deep", user, require=("cards",), cache="profile",
-                             prefix=self.text)
+            from smart_human.agent.tools.cards_stage import answered_ids, expected_ids, stage_input
+            got, _ = stage_input(self.ctx, "specialist", gid)
+            user = (got or {}).get("input") or ""
+            res = _ask(self.ctx, f"hunch:{gid}", "hunch_deep", user, require=("cards",), cache="profile",
+                       prefix=self.text) or {"cards": [], "screen": []}
+            missing = [i for i in expected_ids(self.ctx, "specialist", gid) if i not in answered_ids("specialist", res)]
+            if missing:
+                again = _ask(self.ctx, f"hunch:{gid}", "hunch_deep",
+                             user + "\n\nScreen only these hunches: " + ", ".join(missing),
+                             require=("cards",), cache="profile", prefix=self.text) or {}
+                res = dict(res, cards=list(res.get("cards") or []) + list(again.get("cards") or []),
+                           screen=list(res.get("screen") or []) + list(again.get("screen") or []))
+            still = [i for i in expected_ids(self.ctx, "specialist", gid) if i not in answered_ids("specialist", res)]
+            for i in still:
+                self.ctx.run.didnt_finish.append(dict(item=i, reason=f"specialist did not screen {i}"))
+            return gid, res
 
-        log = {}
-        for gid, res in _pmap(one, list(GROUPS), int(self.lim.get("parallel") or 8)):
-            got = []
-            for card in (res or {}).get("cards") or []:
-                if not isinstance(card, dict) or not card.get("question"):
-                    continue
-                card = dict(card, id=f"h{len(self.cards) + 1:03d}", group=gid)
-                self.cards.append(card)
-                got.append(card["id"])
-            screen = [s for s in (res or {}).get("screen") or [] if isinstance(s, dict)]
-            have = {c.get("hunch_id") for c in self.cards if c.get("group") == gid}
-            lib = {h["id"]: h for h in by.get(gid, [])}
-            for s in screen:
-                h = lib.get(s.get("hunch_id"))
-                if s.get("verdict") == "applies" and h and h["id"] not in have:
-                    card = dict(id=f"h{len(self.cards) + 1:03d}", group=gid, hunch_id=h["id"], area=h.get("area"),
-                                title=(h.get("question") or "")[:90], question=h["question"], why=h.get("why"),
-                                confirms=h.get("confirms"), kills=h.get("kills"),
-                                evidence_ids=[e for e in s.get("evidence_ids") or [] if isinstance(e, str)],
-                                ask_first=h.get("ask") or "")
-                    self.cards.append(card)
-                    got.append(card["id"])
-                    have.add(h["id"])
-            log[gid] = dict(cards=got, screen=len(screen), library=len(by.get(gid, [])))
-        self.ctx.put("cards/specialists.json", {"by_group": log, "cards": self.cards})
+        from smart_human.agent.tools.cards_stage import apply_specialist
+        for gid, res in _pmap(one, list(specialist_groups(self.ctx)), int(self.lim.get("parallel") or 8)):
+            apply_specialist(self.ctx, res, gid)
+        self.cards = list((self.ctx.get("cards/specialists.json") or {}).get("cards") or [])
 
     def finding_cards(self, sources=("sweep", "explore")):
         have = {c.get("finding_id") for c in self.cards}
@@ -420,55 +407,23 @@ class Engine:
 
     def _tool(self, name, args):
         args = args or {}
-        facts, derived = self.facts, self.derived
+        mapped = dict(facts="dossier_facts", dossier_facts="dossier_facts", timeline="dossier_timeline",
+                      ledger="dossier_ledger", calc="dossier_calc", reference="dossier_reference",
+                      web="t4_lookup", t4_lookup="t4_lookup")
+        tool = mapped.get(name, name)
         try:
-            if name in ("facts", "dossier_facts"):
-                if not facts:
-                    return {"facts": []}
-                if args.get("ids"):
-                    return {"facts": [facts.line(facts.get(i)) for i in args["ids"] if facts.get(i)]}
-                return {"facts": [facts.line(r) for r in facts.search(args.get("search", ""))]}
-            if name == "timeline":
-                rows = facts.entity_rows(args.get("item", "")) if facts else []
-                rows = sorted(rows, key=lambda r: r.get("as_of") or "")
-                return {"item": rows[0]["item"] if rows else None, "facts": [facts.line(r) for r in rows]}
-            if name == "ledger":
-                hits = [r for r in (facts.search(args.get("search", ""), limit=60) if facts else [])
-                        if r.get("section") in LEDGER]
-                return {"facts": [facts.line(r) for r in hits[:30]]}
-            if name == "calc":
-                def resolve(ident):
-                    if ident.startswith("f") and facts and facts.get(ident):
-                        return facts.get(ident).get("number")
-                    if ident.startswith("d") and derived and ident in derived.by_id:
-                        return derived.by_id[ident].get("value")
-                    if ident.startswith("r_"):
-                        ref = self.ctx.assets.json("reference.json")
-                        v = (ref.get("values") or {}).get(ident)
-                        return v.get("value") if isinstance(v, dict) else v
-                    return None
-                return evaluate(args.get("formula", ""), resolve)
-            if name == "reference":
-                vals = (self.ctx.assets.json("reference.json") or {}).get("values") or {}
-                if args.get("id"):
-                    return {args["id"]: vals.get(args["id"])}
-                return {k: v for k, v in list(vals.items())[:40]}
-            if name in ("web", "t4_lookup"):
+            if tool == "t4_lookup":
                 q = args.get("query") or args.get("question") or ""
-                why = query_problem(q)
-                if why:
-                    return {"error": f"query refused: {why}"}
                 kind = args.get("kind") or "price_or_plan"
                 kind_map = dict(price="price_or_plan", rate="rate", premium="price_or_plan", rule="rule",
                                 scheme="eligibility", howto="rule")
                 return self.ctx.call("t4_lookup", dict(question=q, kind=kind_map.get(kind, kind),
                                                        entity=args.get("provider") or args.get("entity") or "",
                                                        need=args.get("need") or q))
-            if name in ("t1_search", "t1_get", "t1_timeline", "get_finding"):
-                return self.ctx.call(name, args)
+            if tool in ("dossier_facts", "dossier_timeline", "dossier_ledger", "dossier_calc", "dossier_reference",
+                        "t1_search", "t1_get", "t1_timeline", "get_finding", "list_findings"):
+                return self.ctx.call(tool, args)
             return {"error": f"unknown tool {name}"}
-        except CalcError as exc:
-            return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001
             return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
@@ -485,13 +440,17 @@ class Engine:
             return card["id"], prior
         maxturns = int(self.lim.get("card_max_turns") or 8)
         extra = int(self.lim.get("card_uncertain_turns") or 2)
-        derived_txt = "\n".join(f"- {self.derived.line(d)}" for d in (self.derived.rows if self.derived else [])) or "- none"
-        static_note = (f"## Brief\n{self.brief.get('summary', '')}\n\n{self.state_block}\n"
-                       f"## Numbers worked out by code\n{derived_txt}\n")
+        from smart_human.agent.tools.cards_stage import stage_input
+        built = dict(self.ctx.get("cards/built.json") or {})
+        cards_now = list(built.get("cards") or [])
+        if card["id"] not in {c.get("id") for c in cards_now}:
+            cards_now.append(card)
+            built["cards"] = cards_now
+            self.ctx.put("cards/built.json", built)
+        got, _ = stage_input(self.ctx, "card", card["id"])
+        static_note = (got or {}).get("prefix") or ""
         transcript = list(prior.get("transcript") or [])
-        dyn = (f"## Area playbook\n{_playbook(self.ctx, card.get('group') or '')}\n\n"
-               f"## Hunch card\n{json.dumps(card, ensure_ascii=False, indent=1)}\n"
-               f"{self._preload(card.get('evidence_ids'))}")
+        dyn = (got or {}).get("input") or ""
         limit, nudged, turn = maxturns, False, int(prior.get("turn") or 0)
         last = prior.get("result") or {}
         while turn <= limit:
@@ -573,21 +532,23 @@ class Engine:
         return log
 
     def gap(self):
-        live_titles = [f"- {f.get('finding_id')}: {f.get('title')}" for f in self.ctx.rows("findings.jsonl")]
-        live_titles += [f"- {c['id']}: {c.get('title')}" for c in self.cands.values() if c.get("status") != "dropped"]
-        leads = self.ctx.get("checker_findings.json") or []
-        v1 = "\n".join(f"- {c.get('id')} {c.get('text')}" for c in leads)
-        user = (f"{_brief_text(self.brief)}\n\n## Insights already found\n" + ("\n".join(live_titles) or "- none")
-                + (f"\n\n## Checks code ran\n{v1}" if v1 else "")
-                + "\n\nFind what is still missing. An angle the data cannot support is answered \"data can't support\".")
+        from smart_human.agent.tools.cards_stage import answered_ids, apply_gap, expected_ids, stage_input
+        got, _ = stage_input(self.ctx, "gap")
+        user = (got or {}).get("input") or ""
         res = _ask(self.ctx, "gap", "gap", user, require=("candidates",), cache="profile", prefix=self.text) or {}
-        ids = []
-        for c in res.get("candidates") or []:
-            cid = self.add_candidate(c, "gap")
-            if cid:
-                ids.append(cid)
-        self.ctx.put("cards/gap.json", {"added": ids, "reasoning": res.get("reasoning")})
-        return ids
+        missing = [i for i in expected_ids(self.ctx, "gap", "") if i not in answered_ids("gap", res)]
+        if missing:
+            again = _ask(self.ctx, "gap", "gap", user + "\n\nAccount only for these v1 leads: " + ", ".join(missing),
+                         require=("candidates",), cache="profile", prefix=self.text) or {}
+            res = dict(res, candidates=list(res.get("candidates") or []) + list(again.get("candidates") or []),
+                       v1_covered=list(res.get("v1_covered") or []) + list(again.get("v1_covered") or []),
+                       v1_not_used=list(res.get("v1_not_used") or []) + list(again.get("v1_not_used") or []))
+        still = [i for i in expected_ids(self.ctx, "gap", "") if i not in answered_ids("gap", res)]
+        for i in still:
+            self.ctx.run.didnt_finish.append(dict(item=i, reason=f"gap did not answer {i}"))
+        apply_gap(self.ctx, res)
+        self.cands = ((self.ctx.get("cards/candidates.json") or {}).get("cands") or {})
+        return list((self.ctx.get("cards/gap.json") or {}).get("added") or [])
 
     def run(self):
         if not self.text:
@@ -610,6 +571,7 @@ class Engine:
             self.cards += self.account_coverage()
             self.cards += self.checker_cards()
             self.cards = self.merge_cards(self.cards)
+            self.ctx.put("cards/built.json", {"cards": self.cards, "round": "first"})
             cap = int(self.lim.get("max_cards") or 40)
             held = self.cards[cap:]
             self.cards = self.cards[:cap]

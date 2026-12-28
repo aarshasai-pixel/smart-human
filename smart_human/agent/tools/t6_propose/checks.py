@@ -441,6 +441,51 @@ def c15_formula(ctx, f, cache):
     return []
 
 
+PERIOD_YEAR = re.compile(r"(?i)\b(per[_ ]year|yearly|annual|a year|/year)\b")
+PERIOD_MONTH = re.compile(r"(?i)\b(per[_ ]month|monthly|a month|/month|emi|instal+ment)\b")
+TIMES_12 = re.compile(r"(?i)(\*\s*12\b|x\s*12\b|times\s*12\b|×\s*12\b)")
+WINDOW_TOTAL = re.compile(r"(?i)\b(total|over the (?:year|window|period)|in the last \d+ months)\b")
+TAIL = re.compile(r"(?:\.\.|XX|xx)(\w{4})\b")
+
+
+def c17_money_period(ctx, f, cache):
+    """Check 17: a monthly EMI, fee or interest times 12 is not a yearly saving; a window total is not a monthly figure."""
+    money = f.get("money_at_stake") or {}
+    period = str(money.get("period") or f.get("money_period") or "")
+    formula = str(f.get("money_formula") or money.get("formula") or "")
+    blob = f"{f.get('title') or ''} {period} " + " ".join(c.get("text") or "" for c in f.get("claims") or [])
+    if TIMES_12.search(formula) or TIMES_12.search(blob):
+        if PERIOD_YEAR.search(blob) or period in ("per_year", "yearly", "annual"):
+            if PERIOD_MONTH.search(blob) or PERIOD_MONTH.search(formula) or "emi" in formula.lower():
+                return [P(17, "an EMI, a fee or one month's interest times 12 is not a yearly saving: price the yearly figure from yearly facts, or keep the monthly period")]
+    if (period in ("per_month", "monthly") or PERIOD_MONTH.search(blob)) and WINDOW_TOTAL.search(blob) and PERIOD_YEAR.search(blob):
+        return [P(17, "a total over a window is not a monthly figure: set the period to the window the facts cover")]
+    return []
+
+
+def c18_account_attribution(ctx, f, cache):
+    """Check 18: the account named in the claim must match the account on each cited fact."""
+    blob = f"{f.get('title') or ''} {f.get('subject') or ''} " + " ".join(c.get("text") or "" for c in f.get("claims") or [])
+    named = {m.group(1).lower() for m in TAIL.finditer(blob)}
+    if not named:
+        return []
+    facts, _ = _dossier_facts(ctx)
+    bad = []
+    for i in _cited_ids(f):
+        row = facts.get(i)
+        if not row:
+            got = cache(i) if cache else {}
+            item = str((got or {}).get("item") or (got or {}).get("entity") or "")
+        else:
+            item = str(row.get("item") or "")
+        tails = {m.group(1).lower() for m in TAIL.finditer(item)}
+        if tails and named.isdisjoint(tails):
+            bad.append(i)
+    if bad:
+        return [P(18, "the account named in the claim does not match the account on cited facts: " + ", ".join(bad[:6]))]
+    return []
+
+
 def c16_check_first(ctx, f):
     """Check 16: a check-first question when a claim is likely, the person is unknown, or the move depends on the user."""
     likely = any((c.get("strength") or "is") == "likely" for c in f.get("claims") or [])

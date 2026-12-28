@@ -37,7 +37,7 @@ def _area_for(hunch, hunches):
 
 
 def run(ctx):
-    if investigator_mode(ctx) != "cards":
+    if investigator_mode(ctx) not in ("cards", "platform_cards"):
         out = []
         for cls in CHECKERS:
             out += [f.__dict__ for f in cls().run(ctx)]

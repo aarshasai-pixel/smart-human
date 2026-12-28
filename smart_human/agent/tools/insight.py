@@ -604,6 +604,10 @@ def insight_finish(ctx, args):
 
 def investigate_start(ctx, args):
     from smart_human.agent.service import active
+    from smart_human.agent.tools.cards_platform import investigate_start_guard
+    blocked = investigate_start_guard(ctx)
+    if blocked:
+        return blocked
     ptr = active.read(ctx.runs, ctx.run.user_id) or {}
     if ptr.get("status") == "investigating":
         return dict(error="already_investigating", reason="this context is already investigating")
@@ -645,7 +649,7 @@ def register(reg):
              roles=("investigator",))(area_brief)
     reg.tool("list_findings", "This run's findings in short form (id, area, title, depth, status, verdict), optionally only one status "
              "(proposed | passed | held | removed).", schema(dict(status=S("proposed | passed | held | removed")), []),
-             roles=("auditor", "writer"))(list_findings)
+             roles=("auditor", "writer", "card"))(list_findings)
     reg.tool("insight_coverage", "Step 6: which areas with data have no coverage, and which nothing_found rows rest on fewer than two "
              "searches. Also returns findings: how many findings this run has stored so far.", schema({}, []), llm=False)(coverage_check)
     reg.tool("insight_dedupe_tier0", "Steps 7-8: link findings that share a key by writing them into related. "

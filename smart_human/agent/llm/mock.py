@@ -62,6 +62,8 @@ class MockProvider(Provider):
         return x
 
     def generate(self, role, system, messages, tools=None, model=None, thinking=None, max_tokens=8192, cache=None):
+        if role in ("card", "cards_stage", "finding_support"):
+            return self._cards_generate(role, system, messages, tools, cache)
         self.calls.append(dict(role=role, system=system, messages=list(messages), tools=[t["name"] for t in tools or []],
                                cache=cache if cache and cache in self.caches else None))
         spec = self.script.get(role)
@@ -127,3 +129,92 @@ class MockProvider(Provider):
             last_err = "model did not return JSON" if not isinstance(parsed, dict) else f"answer missing keys {missing}"
             extra = f"\n\nYour last answer was not usable ({last_err}). Return the full JSON object."
         raise RuntimeError(f"{role}: {last_err}")
+
+    def _cards_generate(self, role, system, messages, tools, cache):
+        self.calls.append(dict(role=role, system=system, messages=list(messages), tools=[t["name"] for t in tools or []],
+                               cache=cache if cache and cache in self.caches else None))
+        last = messages[-1] if messages else {}
+        if last.get("role") == "tool":
+            for r in last.get("results") or []:
+                got = r.get("result") or {}
+                if r.get("name") == "cards_submit" and isinstance(got, dict) and got.get("ok") and not got.get("missing"):
+                    return Response(text="Submitted.", calls=[], usage=dict(input=100, output=20), cost=0.0, model="mock")
+                if r.get("name") == "cards_submit" and isinstance(got, dict) and got.get("missing"):
+                    stage, part, user = self._cards_loaded(messages)
+                    parsed = self._cards_answer(role, stage, user + "\n\nAnswer only these: " + ", ".join(got["missing"]))
+                    return Response(text="", calls=[dict(id="c0", name="cards_submit",
+                                                         args=dict(body=dict(stage=stage, part=part, result=parsed)))],
+                                    usage=dict(input=100, output=20), cost=0.0, model="mock")
+        stage, part, user = self._cards_loaded(messages)
+        parsed = self._cards_answer(role, stage, user)
+        if role == "card" and isinstance(parsed, dict) and parsed.get("action") in ("tools", "tool"):
+            calls = []
+            mapped = dict(facts="dossier_facts", timeline="dossier_timeline", ledger="dossier_ledger",
+                          calc="dossier_calc", reference="dossier_reference", web="t4_lookup")
+            for i, cl in enumerate((parsed.get("calls") or [])[:6]):
+                name = mapped.get(cl.get("tool"), cl.get("tool"))
+                calls.append(dict(id=f"c{i}", name=name, args=dict(body=cl.get("args") or {})))
+            if calls:
+                return Response(text="", calls=calls, usage=dict(input=100, output=20), cost=0.0, model="mock")
+        return Response(text="", calls=[dict(id="c0", name="cards_submit",
+                                             args=dict(body=dict(stage=stage or "understand", part=part or "",
+                                                                 result=parsed if isinstance(parsed, dict) else {})))],
+                        usage=dict(input=100, output=20), cost=0.0, model="mock")
+
+    def _cards_loaded(self, messages):
+        blob = "\n".join(str(m.get("text") or "") for m in messages if m.get("role") == "user")
+        stage = part = ""
+        user = blob
+        for m in messages:
+            if m.get("role") != "user":
+                continue
+            text = m.get("text") or ""
+            if "step_params" in text:
+                try:
+                    raw = text.split('step_params">', 1)[1].split("</data>", 1)[0]
+                    params = json.loads(raw)
+                    stage = str(params.get("body.stage") or params.get("stage") or stage)
+                    part = str(params.get("body.part") or params.get("part") or part)
+                except Exception:
+                    pass
+            for m in re.finditer(r'<data source="tool_result"[^>]*>(.*?)</data>', text, re.S):
+                try:
+                    loaded = json.loads(m.group(1))
+                except Exception:
+                    continue
+                if isinstance(loaded, dict) and loaded.get("stage") and loaded.get("text"):
+                    stage = loaded.get("stage") or stage
+                    part = loaded.get("part") if loaded.get("part") is not None else part
+                    user = loaded.get("text") or user
+        return stage, part, user
+
+    def _cards_answer(self, role, stage, user):
+        key = dict(understand="understand", sweep="sweep", explore="explore", specialist="hunch",
+                   card="investigate_card", gap="gap", support="finding_support", group="group",
+                   repeats="repeats", consolidate="consolidate", prioritize="prioritize").get(stage) or stage
+        spec = (self.script.get(key) or self.script.get(role) or self.script.get("json") or {})
+        if callable(spec):
+            return spec(user)
+        if isinstance(spec, dict) and spec:
+            return spec
+        if stage == "support":
+            ids = re.findall(r'"id":\s*"([^"]+)"', user or "")
+            return {"verdicts": [dict(id=i, verdict="partly", why="mock") for i in ids]}
+        if stage in ("group", "repeats"):
+            ids = re.findall(r'"id":\s*"([^"]+)"', user or "")
+            return {"stories": [dict(label=i, ids=[i]) for i in ids]}
+        if stage == "consolidate":
+            return {"insights": []}
+        if stage == "prioritize":
+            ids = re.findall(r'"id":\s*"([^"]+)"', user or "")
+            return {"order": [dict(id=i, route="send", value="medium", depth=1, why_here="mock") for i in ids]}
+        if stage == "gap":
+            leads = re.findall(r"^- (\S+) ", user or "", re.M)
+            return {"candidates": [], "v1_covered": [], "v1_not_used": [dict(v1=i, why="mock") for i in leads]}
+        if stage == "specialist":
+            ids = re.findall(r"^- ([A-Za-z0-9_.:-]+):", user or "", re.M)
+            return {"cards": [], "screen": [dict(hunch_id=i, verdict="not_applicable", evidence_ids=[]) for i in ids]}
+        if stage == "sweep":
+            ids = re.findall(r'"id":\s*"([^"]+)"', user or "")
+            return {"items": [dict(catalogue_id=i, verdict="does_not_apply", evidence_ids=[], why="mock") for i in ids]}
+        return spec if isinstance(spec, dict) else {}

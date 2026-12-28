@@ -547,7 +547,7 @@ def register(reg):
              schema(dict(area=S(), status=S(" | ".join(COVERAGE_STATUSES)), query_ids=L(S()), finding_ids=L(S()), note=S(),
                          dismissed=L(O(dict(id=S("an item ID read with t1_get"), reason=S(" | ".join(DISMISS_REASONS)))),
                                      "items looked at and why none is worth telling the user")),
-                    ["area", "status"]), roles=("investigator",))(record_coverage)
+                    ["area", "status"]), roles=("investigator", "card"))(record_coverage)
     reg.tool("record_candidate", "Discovery only: store one issue that may be worth telling the user. This is not a finding. "
              "Give the area, subject, a one-line issue, why it may matter, and the evidence IDs you already read. "
              "A later deep session investigates it and proposes the finding.",
@@ -564,7 +564,7 @@ def register(reg):
              schema(dict(finding_id=S(), reason=S(" | ".join(DROP_REASONS)), note=S()),
                     ["finding_id", "reason"]), roles=("investigator",))(drop_finding)
     reg.tool("get_finding", "Read one finding of this run by its ID.", schema(dict(finding_id=S()), ["finding_id"]),
-             roles=("investigator", "auditor", "writer"))(get_finding)
+             roles=("investigator", "auditor", "writer", "card"))(get_finding)
     claim = O(dict(index=I("0-based index of the finding claim"), result=S(" | ".join(CLAIM_RESULTS)),
                    severity=S(" | ".join(SEVERITIES)), reason=S(), checked_ids=L(S()), rewrite=S()),
               req=("index", "result", "severity", "reason"))

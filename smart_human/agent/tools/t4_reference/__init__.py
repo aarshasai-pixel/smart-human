@@ -257,13 +257,17 @@ def lookup(ctx, args):
     why = privacy_problem(q, ctx.source.party_names() if ctx.source else [])
     if why:
         raise ToolError("personal_data_in_question", f"the question contains {why}; ask about the rule or product, never the user")
+    from smart_human.agent.dossier.query_guard import query_problem
+    guarded = query_problem(q, ctx.source.party_names() if ctx.source else [])
+    if guarded:
+        raise ToolError("personal_data_in_question", f"the question contains {guarded}; name only a provider, product, plan or rule")
     today = (ctx.run.send_date or ctx.run.data_cutoff or date.today().isoformat())[:10]
     ck = f"ref_cache/{_cache_key(q, kind, entity)}.json"
     hit = ctx.shared.get_json(ck)
     if hit and hit.get("valid_until", "") >= today:
         rec = ctx.shared.get_json(_ref_key(hit["ref_id"]))
         if rec:
-            return dict(rec, cached=True)
+            return _with_web_id(ctx, dict(rec, cached=True))
     if ctx.llm is None:
         raise ToolError("not_configured", "no LLM provider for reference lookups")
     system, meta = ctx.assets.prompt("t4_lookup")
@@ -291,7 +295,30 @@ def lookup(ctx, args):
     if ctx.trace:
         ctx.trace.event(tool="t4_search", inp=dict(q=q, kind=kind), output_ids=[ref_id], tokens=total_tokens(res.usage),
                         usage=dict(res.usage or {}), cost=res.cost)
-    return rec
+    return _with_web_id(ctx, rec)
+
+
+def _with_web_id(ctx, rec):
+    """A found lookup also gets a w### id so dossier_facts and dossier_calc can use it."""
+    if not isinstance(rec, dict) or rec.get("status") != "found":
+        return rec
+    store = ctx.get("dossier/web.json") or {"values": []}
+    values = list(store.get("values") or [])
+    have = next((v for v in values if v.get("ref_id") == rec.get("ref_id")), None)
+    if have:
+        rec = dict(rec, web_id=have["id"])
+        return rec
+    wid = f"w{len(values) + 1:03d}"
+    num = None
+    from smart_human.agent.core.numbers import values as numbers_in
+    nums = numbers_in(rec.get("summary") or "")
+    if nums:
+        num = nums[0]
+    values.append(dict(id=wid, ref_id=rec.get("ref_id"), value=num if num is not None else rec.get("summary"),
+                       number=num, text=rec.get("summary") or "", entity=rec.get("entity") or "",
+                       label=rec.get("kind") or "web", as_of=rec.get("fetched_at") or ""))
+    ctx.put("dossier/web.json", {"values": values})
+    return dict(rec, web_id=wid)
 
 
 def get_ref_record(ctx, any_id):
@@ -383,7 +410,7 @@ def register(reg):
              "what an institution is, or a rate. One precise question; never put the user's data in it. Every knowledge claim must cite a "
              "usable sentence (ref:...#sN) from a lookup whose status is found.",
              schema(dict(question=S(), kind=S(" | ".join(KINDS)), entity=S("the institution or scheme asked about, if any"),
-                         need=S("one line: why you need it")), ["question", "kind"]), roles=("investigator",))(lookup)
+                         need=S("one line: why you need it")), ["question", "kind"]), roles=("investigator", "card"))(lookup)
     reg.tool("t4_get_ref", "Read a stored lookup (ref:...) or one sentence (ref:...#sN).", schema(dict(ref_id=S()), ["ref_id"]),
              roles=("investigator", "auditor", "writer"))(get_ref)
     reg.tool("submit_support", "Your answer: does the quote support the claim? verdict yes | partly | no, and a one-line reason.",

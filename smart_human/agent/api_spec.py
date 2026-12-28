@@ -112,6 +112,12 @@ def check(doc):
                 problems.append(f"{op['operationId']}: declares a user field")
             if not op["responses"].get("200", {}).get("content", {}).get("application/json", {}).get("schema"):
                 problems.append(f"{op['operationId']}: no 200 JSON schema")
+            x = op.get("x-agent-platform") or {}
+            if x.get("planOnly"):
+                from smart_human.agent.tools import build_registry
+                spec = build_registry().specs.get(x.get("toolId"))
+                if spec is not None and spec.llm:
+                    problems.append(f"{op['operationId']}: plan_only route must have llm=False")
     dup = {o for o in ops if ops.count(o) > 1}
     if dup:
         problems.append(f"duplicate operationIds: {sorted(dup)}")

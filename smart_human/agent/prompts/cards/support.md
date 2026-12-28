@@ -8,4 +8,4 @@ Task: for each claim below you see ONLY the facts it cites. Judge strictly wheth
 - no: the facts do not support it, or contradict it.
 Mark "partly" or "no" when the claim: states a person's age, smoking status, family or income that the facts do not; calls a total of spend, dues or premiums a saving; multiplies a window total by 12; prices with an amount whose unit is "as stored" or unverified; calls a past date upcoming; or calls P### payees subscriptions.
 
-Return: {"reasoning": "...", "verdicts": [{"id": "c###", "verdict": "yes|partly|no", "why": "one line"}]}
+Return: {"reasoning": "...", "verdicts": [{"id": "find:...", "verdict": "yes|partly|no", "why": "one line"}]}

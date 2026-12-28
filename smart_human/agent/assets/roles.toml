@@ -21,7 +21,8 @@ thinking = "medium"
 model = ""
 tools = ["t1_facets", "t1_search", "t1_get", "t1_count", "t1_timeline",
          "t2_outline", "t2_section", "t2_fact", "t2_current_state", "t2_memory", "t2_profile_page",
-         "t3_get", "t4_get_ref", "t5_get", "get_finding", "submit_verdict"]
+         "t3_get", "t4_get_ref", "t5_get", "get_finding", "submit_verdict",
+         "dossier_facts", "dossier_timeline", "dossier_calc"]
 done_tool = "submit_verdict"
 
 [writer]
@@ -41,10 +42,26 @@ done_tool = "submit_support"
 
 [finding_support]
 prompt = "cards/support"
+thinking = "low"
+model = ""
+tools = ["cards_submit"]
+done_tool = "cards_submit"
+
+[cards_stage]
+prompt = "cards/common"
 thinking = "medium"
 model = ""
-tools = []
-done_tool = ""
+tools = ["dossier_facts", "cards_submit"]
+done_tool = "cards_submit"
+
+[card]
+prompt = "cards/investigate_card"
+thinking = "medium"
+model = ""
+tools = ["dossier_facts", "dossier_timeline", "dossier_ledger", "dossier_calc", "dossier_reference",
+         "t1_search", "t1_get", "t1_timeline", "get_finding", "list_findings", "t4_lookup",
+         "t6_propose_finding", "record_coverage", "cards_submit"]
+done_tool = "cards_submit"
 
 [t4_lookup]
 prompt = "t4_lookup"
