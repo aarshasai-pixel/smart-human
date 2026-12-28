@@ -90,3 +90,8 @@ def test_twin_runs_platform_cards_on_test01(tmp_path, test01):
     summary = out["summary"]
     assert summary["investigator_mode"] == "platform_cards"
     assert (tmp_path / "twin-platform" / "twin_summary.json").exists()
+    from smart_human.agent.twin_report import report
+    rep = report(str(tmp_path / "twin-platform"))
+    assert rep["coverage"]["catalogue_total"] > 0 and "by_role" in rep and "didnt_finish" in rep
+    text = __import__("json").dumps(rep)
+    assert "claim" not in text and "title" not in text

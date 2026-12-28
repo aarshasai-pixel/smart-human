@@ -5,14 +5,17 @@ so a mock answer produces the same candidates on both paths.
 """
 import json
 import re
+import threading
 
 from smart_human.agent.core.errors import tool_error
 from smart_human.agent.dossier.prepare import load_run
-from smart_human.agent.tools.base import O, S, schema
+from smart_human.agent.tools.base import S, schema
 
 STAGES = ("understand", "sweep", "explore", "specialist", "card", "gap", "support", "group", "repeats",
           "consolidate", "prioritize")
 OPEN = ("draft", "proposed", "passed", "fixed")
+_LOAD_LOCK = threading.RLock()
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 
 
 def cfg_of(ctx):
@@ -232,25 +235,128 @@ def cards_input(ctx, args):
     got, err = stage_input(ctx, stage, part)
     if err:
         return err
-    loaded = dict(stage=stage, part=got["part"])
-    ctx.state["_cards_part"] = loaded
-    ctx.put("cards/loaded.json", loaded)
+    _remember_load(ctx, stage, got["part"])
     return dict(stage=got["stage"], part=got["part"], text=got["text"])
 
 
-def _loaded_part(ctx):
-    loaded = ctx.state.get("_cards_part") or ctx.get("cards/loaded.json") or {}
-    return loaded if isinstance(loaded, dict) else {}
+def _open_loads(ctx):
+    """{stage: [parts]} loaded and not yet submitted. Card requests run at the same time on one context, so one
+    'last loaded part' would file one card's answer under another card."""
+    rec = ctx.get("cards/loaded.json") or {}
+    if not isinstance(rec, dict):
+        return {}, ""
+    opened = rec.get("open")
+    if not isinstance(opened, dict):
+        opened = {rec["stage"]: [rec.get("part") or ""]} if rec.get("stage") in STAGES else {}
+    return {k: list(v) for k, v in opened.items() if k in STAGES and v}, rec.get("stage") or ""
+
+
+def _remember_load(ctx, stage, part):
+    with _LOAD_LOCK:
+        opened, _ = _open_loads(ctx)
+        parts = [p for p in opened.get(stage, []) if p != part] + [part]
+        opened[stage] = parts[-200:]
+        ctx.put("cards/loaded.json", dict(stage=stage, part=part, open=opened))
+
+
+def _forget_load(ctx, stage, part):
+    with _LOAD_LOCK:
+        opened, last = _open_loads(ctx)
+        parts = [p for p in opened.get(stage, []) if p != part]
+        if parts:
+            opened[stage] = parts
+        else:
+            opened.pop(stage, None)
+        ctx.put("cards/loaded.json", dict(stage=last, part="", open=opened))
+
+
+def _ids_in(stage, result):
+    """Item ids an answer names, used to tell which open part it answers."""
+    if not isinstance(result, dict):
+        return set()
+    got = set(answered_ids(stage, result))
+    if stage == "specialist":
+        got |= {c.get("hunch_id") for c in result.get("cards") or [] if isinstance(c, dict) and c.get("hunch_id")}
+    if stage == "consolidate":
+        got |= {m for ins in result.get("insights") or [] if isinstance(ins, dict)
+                for m in ins.get("member_ids") or [] if isinstance(m, str)}
+    if stage == "card":
+        cand = result.get("candidate") if isinstance(result.get("candidate"), dict) else {}
+        got |= {e for e in _cited_ids(cand) if isinstance(e, str)}
+    got.discard(None)
+    return got
+
+
+def _part_items(ctx, stage, part):
+    if stage == "consolidate":
+        return set(((ctx.get("cards/stories_built.json") or {}).get("stories") or {}).get(part) or [])
+    if stage == "card":
+        for key in ("cards/built.json", "cards/gap_built.json", "cards/fill_built.json"):
+            for c in (ctx.get(key) or {}).get("cards") or []:
+                if c.get("id") == part:
+                    return {e for e in c.get("evidence_ids") or [] if isinstance(e, str)}
+        return set()
+    return set(expected_ids(ctx, stage, part))
+
+
+def _infer_part(ctx, stage, parts, result):
+    """The open part whose items the answer names most, when exactly one wins. Explore answers carry no item ids,
+    and their lens is only a label, so the oldest open lens takes them."""
+    if stage == "explore":
+        return parts[0]
+    got = _ids_in(stage, result)
+    if not got:
+        return None
+    scored = sorted(((len(got & _part_items(ctx, stage, p)), p) for p in parts), reverse=True)
+    if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+        return scored[0][1]
+    return None
+
+
+def _resolve_target(ctx, stage, part, result=None):
+    """The (stage, part) this submit belongs to. A stage or part the model got wrong is taken from the loads when
+    that is unambiguous, then from the items the answer names; otherwise the error lists the open parts."""
+    opened, last = _open_loads(ctx)
+    if not opened:
+        return stage, part, None
+    if stage not in opened:
+        by_part = [s for s, parts in opened.items() if part and part in parts]
+        res = _coerce_result(result) if result is not None else None
+        shapes = cfg_of(ctx).get("shapes") or {}
+        by_shape = [s for s in opened if isinstance(res, dict) and (shapes.get(s) or {}).get("required")
+                    and all(k in res for k in shapes[s]["required"])]
+        if len(by_part) == 1:
+            stage = by_part[0]
+        elif len(by_shape) == 1:
+            stage = by_shape[0]
+        elif len(opened) == 1:
+            stage = next(iter(opened))
+        elif last in opened:
+            stage = last
+        else:
+            return stage, part, tool_error("bad_stage", "stage must be one of the loaded stages: " + ", ".join(opened))
+    parts = opened[stage]
+    if part in parts:
+        return stage, part, None
+    if len(parts) == 1:
+        return stage, parts[0], None
+    guess = _infer_part(ctx, stage, parts, _coerce_result(result)) if result is not None else None
+    if guess is not None:
+        return stage, guess, None
+    return stage, part, tool_error("part_mismatch", "give the part shown in your loaded input; open parts: "
+                                   + ", ".join(p or "(none)" for p in parts[:12]))
 
 
 def _parse_result(value):
+    """A dict, or the first JSON object in a string (code fences and trailing text are ignored)."""
     if isinstance(value, dict):
         return value
     if isinstance(value, str):
-        text = value.strip()
-        if text.startswith("{") and text.endswith("}"):
+        text = _FENCE.sub("", value.strip()).strip()
+        start = text.find("{")
+        if start >= 0:
             try:
-                parsed = json.loads(text, strict=False)
+                parsed, _ = json.JSONDecoder(strict=False).raw_decode(text[start:])
             except json.JSONDecodeError:
                 return value
             return parsed if isinstance(parsed, dict) else value
@@ -543,9 +649,10 @@ def apply_card(ctx, result, part=""):
         finding = candidate_to_finding(ctx, cand, card)
         stored = _existing_card_finding(ctx, result, part)
         if stored is None:
-            stored = t6_propose(ctx, finding)
+            stored = t6_propose(ctx, dict(finding, _phase="card"))
         if stored.get("status") == "rejected":
-            return dict(error="bad_shape", reason="T6 rejected the card: " + "; ".join(stored.get("problems") or [])[:800],
+            return dict(error="t6_rejected", reason="the checks rejected the candidate; fix these and submit again: "
+                        + "; ".join(str(p) for p in stored.get("problems") or [])[:800],
                         problems=stored.get("problems") or [])
         extras = ctx.get("cards/finding_fields.json") or {}
         extras[stored["finding_id"]] = dict(finding_id=stored.get("finding_id"), card_id=part, aha=cand.get("aha"),
@@ -604,6 +711,8 @@ def apply_group(ctx, result, prompt="group"):
     for f in rows:
         if f["finding_id"] not in seen:
             fields.setdefault(f["finding_id"], {})["story"] = f"{f.get('title') or f['finding_id']} [{f['finding_id']}]"
+    from smart_human.agent.steps.s_cards_package import join_same_evidence
+    fields = join_same_evidence(rows, fields)
     _save_fields(ctx, fields)
     ctx.put("cards/stories.json", {"model": result, "unassigned": sorted(ids - seen), "pass": prompt})
     stories = {}
@@ -640,27 +749,61 @@ def apply_stage(ctx, stage, result, part=""):
     return fn(ctx, result)
 
 
+def _note_error(ctx, stage, part, out):
+    """Keep the last error per part, so a part that never stores gets a reason more exact than 'did not finish'."""
+    if isinstance(out, dict) and out.get("error") and stage in STAGES:
+        key = f"cards/errors/{stage}/{part or 'one'}.json"
+        rec = ctx.get(key) or {}
+        ctx.put(key, dict(last=out["error"], count=int(rec.get("count") or 0) + 1))
+    return out
+
+
+def last_error(ctx, stage, part):
+    return (ctx.get(f"cards/errors/{stage}/{part or 'one'}.json") or {}).get("last") or ""
+
+
+def _already_stored(ctx, stage, part):
+    if (ctx.get(_store_key(stage, part)) or {}).get("answer"):
+        return True
+    return stage == "card" and bool((ctx.get(f"cards/loops/{part}.json") or {}).get("done"))
+
+
 def cards_submit(ctx, args):
-    loaded = _loaded_part(ctx)
     stage = args.get("stage") or ""
     part = "" if args.get("part") is None else str(args.get("part") or "")
+    if str(args.get("from_reply") or "").lower() in ("true", "1", "yes"):
+        # Plan step after a stage agent: the agent's final reply, handed in only when the agent did not submit.
+        if stage not in STAGES:
+            return tool_error("bad_stage", "stage must be one of " + ", ".join(STAGES))
+        if _already_stored(ctx, stage, part):
+            return dict(ok=True, skipped="already submitted")
+        if not isinstance(_coerce_result(args.get("result")), dict):
+            return dict(ok=False, skipped="the reply holds no result object")
+        out = _submit(ctx, stage, part, dict(args, result=args.get("result")))
+        if isinstance(out, dict) and not out.get("error"):
+            out = dict(out, from_reply=True)
+        return _note_error(ctx, stage, part, out)
+    stage, part, err = _resolve_target(ctx, stage, part, args.get("result"))
+    if err:
+        return err
+    out = _submit(ctx, stage, part, args)
+    return _note_error(ctx, stage, part, out)
+
+
+def _submit(ctx, stage, part, args):
     result = _coerce_result(args.get("result"))
-    if loaded.get("stage") in STAGES:
-        # The step already loaded one stage and part. A wrong or missing stage/part on submit is coerced to that load.
-        if stage not in STAGES or stage != loaded.get("stage"):
-            stage = loaded["stage"]
-            part = "" if loaded.get("part") is None else str(loaded.get("part") or "")
-        else:
-            part = "" if loaded.get("part") is None else str(loaded.get("part") or "")
     if stage not in STAGES:
         return tool_error("bad_stage", "stage must be one of " + ", ".join(STAGES))
-    if not isinstance(result, dict):
-        return tool_error("bad_shape", "result must be the JSON object the stage asks for")
-    result = _normalize_ids(result)
     shapes = (cfg_of(ctx).get("shapes") or {}).get(stage) or {}
+    need = ", ".join(shapes.get("required") or []) or "the fields your instructions name"
+    if not isinstance(result, dict):
+        return tool_error("bad_shape", f"result must be the JSON object your instructions ask for, as one JSON string "
+                          f"starting with {{ and holding {need}")
+    result = _normalize_ids(result)
     for key in shapes.get("required") or []:
         if key not in result:
-            return tool_error("bad_shape", f"result needs {key} ({shapes.get('types', {}).get(key) or 'field'})")
+            return tool_error("bad_shape", f"result needs {key} ({shapes.get('types', {}).get(key) or 'field'}); "
+                              f"send the whole object as one JSON string holding {need}")
     unknown = _unknown_ids(ctx, result)
     if unknown:
         return tool_error("unknown_ids", "these ids do not exist: " + ", ".join(unknown[:12]))
@@ -696,6 +839,8 @@ def cards_submit(ctx, args):
         ctx.save_run()
         out["missing"] = missing
     ctx.put(key, dict(result=result, submits=submits + 1, missing=missing, answer=out))
+    if not missing or submits >= 1:
+        _forget_load(ctx, stage, part)
     return out
 
 
@@ -705,7 +850,9 @@ def register(reg):
              llm=False)(cards_input)
     reg.tool("cards_submit", "Hand in this step's answer as result.",
              schema(dict(stage=S("stage; defaults to the stage from the loaded input"),
-                         part=S("part from the loaded input"),
-                         result=O({}, "the JSON object the stage asks for")),
+                         part=S("part from the loaded input (batch, lens, group, card or story id)"),
+                         result=S("the whole JSON object your instructions ask for, written as one JSON string "
+                                  "that starts with { (an object is also accepted)"),
+                         from_reply=S("plan steps only; leave it out")),
                     ["result"]),
              roles=("card", "cards_stage", "finding_support"))(cards_submit)

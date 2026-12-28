@@ -56,6 +56,17 @@ def _pmap(fn, items, n):
         return list(ex.map(fn, items))
 
 
+def _closed_clean(rows):
+    """An account the facts show closed, with no outstanding, balance, overdue or late months left."""
+    closed = any(r["field"].lower().startswith("closed")
+                 or (r["field"].lower() in ("status", "account status") and "closed" in str(r["value"]).lower())
+                 for r in rows)
+    if not closed:
+        return False
+    money = [r for r in rows if any(k in r["field"].lower() for k in ("outstanding", "balance", "overdue", "dpd", "due"))]
+    return all((r.get("number") or 0) == 0 for r in money)
+
+
 def _brief_text(brief):
     b = brief or {}
     lines = ["## Brief (from a first full read)", b.get("summary", "")]
@@ -272,7 +283,8 @@ class Engine:
                         if cid:
                             ids.append(cid)
                 sweep_log.append(dict(catalogue_id=item.get("catalogue_id"), verdict=item.get("verdict"),
-                                      candidates=ids))
+                                      candidates=ids, evidence_ids=[e for e in item.get("evidence_ids") or [] if isinstance(e, str)][:8],
+                                      why=str(item.get("why") or "")[:240]))
             ids = []
             for c in res.get("candidates") or []:
                 cid = self.add_candidate(dict(c, lens=lens_id), "explore", lens=lens_id)
@@ -378,6 +390,11 @@ class Engine:
             named = (item or "").lower() in blob or (tail and tail[-1] in blob) or (cited & set(ids))
             if named:
                 continue
+            if _closed_clean(rows):
+                self.ctx.append("coverage.jsonl", dict(area="accounts", status="nothing_found", finding_ids=[],
+                                                       query_ids=ids[:12], dismissed=True,
+                                                       note="closed with nothing outstanding or overdue (code)"))
+                continue
             cards.append(dict(id=f"a{len(cards) + 1:03d}", group="accounts",
                               title=f"Anything to act on for {item}?",
                               question=(f"Is there anything this person should act on for {item}: an overdue, a charge, "
@@ -390,19 +407,36 @@ class Engine:
         return cards
 
     def checker_cards(self):
+        """One card per area for the rule-check leads no card already cites, at most lead_card_group leads each.
+        The gap step still has to account for every lead, so a lead a card does not take up is not lost."""
         leads = self.ctx.get("checker_findings.json") or []
         cited = {e for c in self.cards for e in c.get("evidence_ids") or []}
         cited |= {e for f in self.ctx.rows("findings.jsonl") for cl in f.get("claims") or [] for e in cl.get("support") or []}
-        cards = []
+        size = max(1, int(self.lim.get("lead_card_group") or 1))
+        by_area = {}
         for lead in leads:
             ids = [i for i in lead.get("support") or [] if isinstance(i, str)]
             if ids and set(ids) & cited:
                 continue
-            cards.append(dict(id=f"k{len(cards) + 1:03d}", group="checkers", hunch_id=lead.get("checker"),
-                              area=lead.get("area"), title=lead.get("text") or lead.get("id"),
-                              question=f"Does this rule-check lead hold, and what should the person do? {lead.get('text')}",
-                              evidence_ids=ids, confirms="the cited facts still hold",
-                              kills="a newer fact shows it does not apply"))
+            by_area.setdefault(lead.get("area") or "unmapped", []).append(lead)
+        cards = []
+        for area, rows in by_area.items():
+            for i in range(0, len(rows), size):
+                part = rows[i:i + size]
+                ids = list(dict.fromkeys(x for lead in part for x in lead.get("support") or [] if isinstance(x, str)))
+                if len(part) == 1:
+                    lead = part[0]
+                    title = lead.get("text") or lead.get("id")
+                    question = f"Does this rule-check lead hold, and what should the person do? {lead.get('text')}"
+                else:
+                    title = f"Rule-check leads in {area} ({len(part)})"
+                    question = ("Which of these rule-check leads hold, and what should the person do? Take the one that "
+                                "matters most as the candidate; say for each other lead whether it holds in own_questions.\n"
+                                + "\n".join(f"- {lead.get('id')}: {lead.get('text')}" for lead in part))
+                cards.append(dict(id=f"k{len(cards) + 1:03d}", group="checkers", hunch_id=part[0].get("checker"),
+                                  area=area, title=title, question=question, evidence_ids=ids[:24],
+                                  lead_ids=[lead.get("id") for lead in part], confirms="the cited facts still hold",
+                                  kills="a newer fact shows it does not apply"))
         return cards
 
     def _tool(self, name, args):

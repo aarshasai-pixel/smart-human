@@ -47,6 +47,23 @@ def move_carried(member, merged):
     return len(mine & theirs) / len(mine)
 
 
+def _support_ids(f):
+    return {e for c in f.get("claims") or [] for e in c.get("support") or [] if isinstance(e, str)}
+
+
+def urgent_apart(ctx, member, others):
+    """True when an urgent finding (an area of risk tier A: overdue, freeze, fraud and the like) would be folded into
+    a different topic: its area differs from every other member's and it shares no cited id with them. An urgent
+    finding stays its own message; a real repeat that cites the same facts still merges."""
+    tiers = {a.get("id"): a.get("risk_tier") for a in (ctx.assets.json("areas_v1.json") or {}).get("areas") or []}
+    area = member.get("area")
+    if tiers.get(area) != "A":
+        return False
+    if any(o.get("area") == area for o in others):
+        return False
+    return not any(_support_ids(member) & _support_ids(o) for o in others)
+
+
 def coverage(ctx):
     """Step 6: every area with signal has a finding or a dismissed coverage row; one fill pass for gaps."""
     from smart_human.agent.tools.insight import _coverage_by_area
@@ -82,18 +99,59 @@ def coverage(ctx):
     return dict(status="done", note=f"{rep['covered']}/{rep['needed']} areas with signal covered", **rep)
 
 
+RAW_REF = re.compile(r"^(sms|email|doc|bureau|app):")
+
+
+def _raw_lines(ctx, ids, chars=300):
+    """Raw messages, emails and bureau rows cited by id: their date, sender and text, trimmed."""
+    t1 = getattr(ctx, "t1", None)
+    if not ids or t1 is None:
+        return [], list(ids)
+    try:
+        items, missing = t1.get(list(ids))
+    except Exception:
+        return [], list(ids)
+    lines = [f"{it.get('id')} [{it.get('source')}] {it.get('event_date') or ''} {it.get('sender') or ''}: "
+             f"{' '.join(str(it.get('text') or '').split())[:chars]}" for it in items]
+    return lines, list(missing)
+
+
 def _cited(ctx, finding):
+    """Everything the finding cites, resolved: dossier facts, derived values, public values (r_*, w###), and raw
+    messages, emails and bureau rows; plus newer values of the cited facts. An id that cannot be shown is listed in
+    not_shown, so the judge does not take a missing line as a missing fact."""
+    from smart_human.agent.tools.t7_dossier import is_dossier_id, lookup_rows
     dossier = load_run(ctx) or {}
     facts = dossier.get("facts")
     derived = dossier.get("derived")
-    ids = [s for c in finding.get("claims") or [] for s in c.get("support") or []]
-    cited_facts = facts.cited_text([i for i in ids if str(i).startswith("f")]) if facts else ""
-    cited_derived = []
-    if derived:
-        cited_derived = [derived.line(derived.by_id[i]) for i in ids if i in derived.by_id]
-    return dict(id=finding["finding_id"], title=finding.get("title"),
-                claim=" ".join(c.get("text") or "" for c in finding.get("claims") or []),
-                cited_facts=cited_facts, cited_derived=cited_derived)
+    ids = list(dict.fromkeys(C._cited_ids(finding)))
+    f_ids = [i for i in ids if re.match(r"^f\d", str(i))]
+    cited_facts = facts.cited_text(f_ids) if facts and f_ids else ""
+    cited_derived = [derived.line(derived.by_id[i]) for i in ids if derived and i in derived.by_id]
+    other = [i for i in ids if is_dossier_id(i) and not re.match(r"^f\d", str(i)) and not (derived and i in derived.by_id)]
+    rows, missing = lookup_rows(ctx, other) if other else ([], [])
+    public = [f"{r.get('id')}: {r.get('field')} = {r.get('value')}" + (f" (as of {r['as_of']})" if r.get("as_of") else "")
+              + (f" [{r['note']}]" if r.get("note") else "") for r in rows]
+    raw, raw_missing = _raw_lines(ctx, [i for i in ids if RAW_REF.match(str(i))])
+    known = set(f_ids) | {i for i in ids if derived and i in derived.by_id} | {r.get("id") for r in rows}
+    known |= {i for i in ids if RAW_REF.match(str(i))} - set(raw_missing)
+    if facts and f_ids:
+        known -= {i for i in f_ids if not facts.by_id.get(i)}
+    not_shown = [i for i in ids if i not in known] + [m for m in missing if m not in ids]
+    out = dict(id=finding["finding_id"], title=finding.get("title"),
+               claim=" ".join(c.get("text") or "" for c in finding.get("claims") or []),
+               cited_facts=cited_facts, cited_derived=cited_derived)
+    if public:
+        out["cited_public_values"] = public
+    if raw:
+        out["cited_raw"] = raw
+    newer = C.newer_values(ctx, f_ids)
+    if newer:
+        out["newer_values"] = [f"{n['cited']} ({n['cited_value']}, {n['cited_as_of']}) is older than {n['newer']} "
+                               f"({n['value']}, {n['as_of']}), {n['field']}" for n in newer]
+    if not_shown:
+        out["not_shown"] = list(dict.fromkeys(not_shown))
+    return out
 
 
 def support(ctx):
@@ -167,28 +225,9 @@ def consolidate(ctx):
             mids = [m for m in ins.get("member_ids") or [] if m in {f["finding_id"] for f in members}]
             if len(mids) < 2:
                 continue
-            merged_text = dict(title=ins.get("title"), claim=ins.get("claim"), action=ins.get("action"),
-                               steps=ins.get("steps") or [])
-            keep_apart = []
-            for mid in mids:
-                member = next(f for f in members if f["finding_id"] == mid)
-                extra = fields.get(mid) or {}
-                share = move_carried(dict(member, steps=extra.get("steps"), action=member.get("action")), merged_text)
-                if share < 0.3:
-                    keep_apart.append(mid)
-                    apart.append(dict(member=mid, move_carried=round(share, 2)))
-            if keep_apart:
-                continue
-            keep = mids[0]
-            for mid in mids[1:]:
-                row = next(f for f in ctx.rows("findings.jsonl") if f["finding_id"] == mid)
-                ctx.replace_row("findings.jsonl", dict(row, status="removed",
-                                                       status_reason=f"merged into {keep}", related=[keep]))
-                covered.add(mid)
-            lead = next(f for f in ctx.rows("findings.jsonl") if f["finding_id"] == keep)
-            if ins.get("title"):
-                lead = dict(lead, title=ins["title"])
-            ctx.replace_row("findings.jsonl", lead)
+            kept_apart, joined = merge_members(ctx, members, mids, ins, fields)
+            apart += kept_apart
+            covered |= set(joined)
         log[key] = dict(members=[f["finding_id"] for f in members], kept_apart=apart, merged=sorted(covered))
     ctx.put("cards/consolidated.json", log)
     return log
@@ -204,6 +243,70 @@ def package(ctx):
     consolidate(ctx)
     n = len(_open(ctx))
     return dict(status="done", note=f"{n} open finding(s) after packaging", findings=n)
+
+
+def depth_rank(f, extra=None):
+    """How much a finding carries, to pick the member that survives a merge: a priced move, steps in the person's own
+    figures (a number, an id or an account) and claims count for it; steps that hand a check back count against."""
+    steps = list((extra or {}).get("steps") or C._steps(f))
+    formula = f.get("money_formula") or (f.get("money_at_stake") or {}).get("formula")
+    personal = sum(1 for st in steps if re.search(r"\d", str(st)))
+    handed = sum(1 for st in steps if C.HANDOFF.search(str(st)) or C.CONTACT_ASK.search(str(st)))
+    return (2 if formula else 0) + personal - handed + 0.5 * len(f.get("claims") or [])
+
+
+def merge_members(ctx, members, mids, ins, fields):
+    """Merge the members of one consolidated insight into the deepest one. A member whose move the survivor's own text
+    does not carry, or an urgent one that would fold into another topic, stays apart. Returns (kept_apart, merged)."""
+    by_id = {f["finding_id"]: f for f in members}
+    rows = {f["finding_id"]: f for f in ctx.rows("findings.jsonl")}
+    keep = max(mids, key=lambda m: (depth_rank(rows.get(m) or by_id[m], fields.get(m)), -mids.index(m)))
+    lead = rows[keep]
+    lead_text = dict(title=lead.get("title"), claim=" ".join(c.get("text") or "" for c in lead.get("claims") or []),
+                     action=lead.get("action"), steps=list((fields.get(keep) or {}).get("steps") or C._steps(lead)))
+    apart, joined = [], []
+    for mid in mids:
+        if mid == keep:
+            continue
+        member = by_id[mid]
+        extra = fields.get(mid) or {}
+        share = move_carried(dict(member, steps=extra.get("steps"), action=member.get("action")), lead_text)
+        others = [by_id[o] for o in mids if o != mid]
+        if share < 0.3:
+            apart.append(dict(member=mid, move_carried=round(share, 2)))
+        elif urgent_apart(ctx, member, others):
+            apart.append(dict(member=mid, urgent_other_topic=True))
+        else:
+            joined.append(mid)
+    if not joined:
+        return apart, []
+    for mid in joined:
+        ctx.replace_row("findings.jsonl", dict(rows[mid], status="removed", status_reason=f"merged into {keep}",
+                                               related=[keep]))
+    lead = dict(lead, title=(ins or {}).get("title") or lead.get("title"),
+                related=sorted(set((lead.get("related") or []) + joined)))
+    ctx.replace_row("findings.jsonl", lead)
+    return apart, joined
+
+
+def join_same_evidence(rows, fields, min_shared=2, min_share=0.5):
+    """Findings that cite the same facts are one story even when the grouping step missed it: two or more shared
+    cited ids (public r_ and w values excluded) covering at least half of the smaller finding's ids."""
+    ids = {f["finding_id"]: {e for e in _support_ids(f) if not re.match(r"^(r_|w\d)", str(e))} for f in rows}
+    label = {f["finding_id"]: (fields.get(f["finding_id"]) or {}).get("story") or f["finding_id"] for f in rows}
+    order = [f["finding_id"] for f in rows]
+    for i, a in enumerate(order):
+        for b in order[i + 1:]:
+            both = ids[a] & ids[b]
+            small = min(len(ids[a]), len(ids[b]))
+            if label[a] != label[b] and len(both) >= min_shared and small and len(both) / small >= min_share:
+                old = label[b]
+                for k in order:
+                    if label[k] == old:
+                        label[k] = label[a]
+    for fid, lab in label.items():
+        fields.setdefault(fid, {})["story"] = lab
+    return fields
 
 
 def _tier0_one(ctx, f):

@@ -129,9 +129,11 @@ def _build_cards(ctx, round_name):
         cards = list(eng.cards)
         cards += eng.finding_cards()
         cards += eng.account_coverage()
+        eng.cards = list(cards)
         cards += eng.checker_cards()
         extra = _breadth_extra(ctx, cards)
         cards += extra
+        cards += _probe_cards(ctx, cards)
         cards += _newer_cards(ctx, cards)
         before = len(cards)
         cards = eng.merge_cards(cards)
@@ -140,7 +142,9 @@ def _build_cards(ctx, round_name):
         lead_cards = sum(1 for c in cards if c.get("group") == "checkers")
     elif round_name == "gap":
         if ctx.get("cards/gap.json") is None:
-            return None, tool_error("not_ready", "the gap step has not been stored")
+            # the gap step is optional: an empty turn must not end the run before the grouping, audit and review
+            ctx.put("cards/gap.json", dict(items=[], candidates=[], skipped="the gap step stored nothing"))
+            ctx.run.didnt_finish.append(dict(item="gap", reason="the gap step stored nothing; carried on without it"))
         cards = eng.finding_cards(sources=("gap",))
         before = len(cards)
         cards = eng.merge_cards(list((ctx.get("cards/built.json") or {}).get("cards") or []) + cards)[
@@ -229,6 +233,40 @@ def _breadth_extra(ctx, cards):
                               question=f"Is there a finding for {item}?",
                               evidence_ids=ids[:12], confirms="a concrete move", kills="nothing to act on"))
     return extra
+
+
+def _probe_cards(ctx, cards):
+    """One search card for each catalogue pattern the sweep could not settle from the profile page.
+
+    The sweep reads only the profile facts, so a pattern that lives in the raw messages (a bill, an expiry, a
+    blocked account, a scam link, a repeating debit) comes back "not_enough_data" and is dropped. A card has the
+    search tools, so it is asked to look for the pattern in the raw records. Which patterns, and how many, come
+    from the catalogue and the config; nothing here names a person, lender or amount."""
+    limit = int((cfg_of(ctx).get("breadth_extra") or {}).get("pattern_probe") or 0)
+    sweep = (ctx.get("cards/sweep.json") or {}).get("items") or []
+    if limit <= 0 or not sweep:
+        return []
+    catalogue = {e.get("id"): e for e in (ctx.assets.json("catalogue.json") or {}).get("entries") or []}
+    have = {c.get("hunch_id") for c in cards}
+    out = []
+    for item in sweep:
+        cid = item.get("catalogue_id")
+        entry = catalogue.get(cid)
+        settled = item.get("verdict") == "does_not_apply" or item.get("candidates")
+        if not entry or settled or cid in have or len(out) >= limit:
+            continue
+        out.append(dict(
+            id=f"p{len(out) + 1:03d}", group="patterns", hunch_id=cid, catalogue_id=cid,
+            title=(entry.get("look_for") or cid)[:110],
+            question=("The profile page could not settle this, so look in the raw messages, emails and records with the "
+                      "search tools. Search for: " + str(entry.get("look_for") or "") +
+                      " Is it true for this person now? Answer only for this pattern: a different topic is not an answer here "
+                      "(say no and stop). If yes, name the item, amount and date you found, then take it as deep as "
+                      "the facts allow. Stop searching and hand in your answer within about 6 tool calls."),
+            why=item.get("why") or "", evidence_ids=list(item.get("evidence_ids") or []),
+            confirms=str(entry.get("evidence") or "a dated record that shows it"),
+            kills=str(entry.get("kill_if") or "no matching record in the raw data")))
+    return out
 
 
 def cards_build(ctx, args):
@@ -325,6 +363,8 @@ def settle(ctx, args):
             return dict(done=len(rec.get("done") or []), open=open_n, stage_complete=True, queued=[])
         submit_stage = "card" if stage == "card" else ("support" if stage == "support" else "consolidate")
         ok = _submitted(ctx, submit_stage, item)
+        from smart_human.agent.tools.cards_stage import _forget_load
+        _forget_load(ctx, submit_stage, item)
         if ok:
             if item not in rec.setdefault("done", []):
                 rec["done"].append(item)
@@ -333,7 +373,7 @@ def settle(ctx, args):
                 rec["failed"].append(item)
             have = {d.get("item") for d in ctx.run.didnt_finish}
             if item not in have:
-                ctx.run.didnt_finish.append(dict(item=item, reason=f"{stage} did not finish"))
+                ctx.run.didnt_finish.append(dict(item=item, reason=_unfinished_reason(ctx, submit_stage, stage, item)))
                 ctx.save_run()
         rec["open"] = [i for i in rec.get("open") or [] if i != item]
         queued = []
@@ -350,6 +390,13 @@ def settle(ctx, args):
         rec = _stage(ctx)
         return dict(done=len(rec.get("done") or []), open=len(rec.get("open") or []),
                     stage_complete=complete, queued=queued)
+
+
+def _unfinished_reason(ctx, submit_stage, stage, item):
+    """Why a part never stored: the last cards_submit error, or no submit at all."""
+    from smart_human.agent.tools.cards_stage import last_error
+    err = last_error(ctx, submit_stage, item)
+    return f"{stage} did not finish: " + (f"last cards_submit error {err}" if err else "no cards_submit call")
 
 
 def _next_after(ctx, rec):
@@ -416,39 +463,21 @@ def consolidate_check(ctx, args):
     stories = ((ctx.get("cards/stories_built.json") or {}).get("stories") or {})
     if story not in stories:
         return tool_error("not_ready", "this story is not in the current grouping")
-    from smart_human.agent.steps.s_cards_package import _fields, move_carried
+    from smart_human.agent.steps.s_cards_package import _fields, move_carried, urgent_apart
     members = [f for f in ctx.rows("findings.jsonl") if f.get("finding_id") in set(stories[story])]
     stored = ctx.get(f"cards/consolidate/{story}.json") or {}
     res = stored.get("result") or stored
     fields = _fields(ctx)
     apart, kept = [], 0
     if len(members) >= 2:
+        from smart_human.agent.steps.s_cards_package import merge_members
         for ins in (res or {}).get("insights") or []:
             mids = [m for m in ins.get("member_ids") or [] if m in {f["finding_id"] for f in members}]
             if len(mids) < 2:
                 continue
-            merged_text = dict(title=ins.get("title"), claim=ins.get("claim"), action=ins.get("action"),
-                               steps=ins.get("steps") or [])
-            keep_apart = []
-            for mid in mids:
-                member = next(f for f in members if f["finding_id"] == mid)
-                extra = fields.get(mid) or {}
-                share = move_carried(dict(member, steps=extra.get("steps"), action=member.get("action")), merged_text)
-                if share < 0.3:
-                    keep_apart.append(mid)
-                    apart.append(mid)
-            if keep_apart:
-                continue
-            keep = mids[0]
-            for mid in mids[1:]:
-                row = next(f for f in ctx.rows("findings.jsonl") if f["finding_id"] == mid)
-                ctx.replace_row("findings.jsonl", dict(row, status="removed",
-                                                       status_reason=f"merged into {keep}", related=[keep]))
-            lead = next(f for f in ctx.rows("findings.jsonl") if f["finding_id"] == keep)
-            if ins.get("title"):
-                lead = dict(lead, title=ins["title"])
-            ctx.replace_row("findings.jsonl", lead)
-            kept += 1
+            kept_apart, joined = merge_members(ctx, members, mids, ins, fields)
+            apart += [a["member"] for a in kept_apart]
+            kept += 1 if joined else 0
     return dict(insights=kept, kept_apart=apart)
 
 
@@ -495,6 +524,7 @@ def order_step(ctx, args):
             fields.setdefault(f["finding_id"], {})["route"] = "send"
             ctx.replace_row("findings.jsonl", dict(f, route="send"))
             order.append(f["finding_id"])
+    _observation_notes(ctx, order, fields)
     order = _priority_sanity(ctx, order, fields)
     _save_fields(ctx, fields)
     bundle = review_bundle(ctx, order)
@@ -503,6 +533,17 @@ def order_step(ctx, args):
     send = sum(1 for f in ctx.rows("findings.jsonl") if f.get("route") == "send")
     note = sum(1 for f in ctx.rows("findings.jsonl") if f.get("route") == "note")
     return dict(ordered=len(order), send=send, note=note)
+
+
+def _observation_notes(ctx, order, fields):
+    """A D1 check or question is an observation with no move: keep it in review as a note, do not send it."""
+    rows = {f["finding_id"]: f for f in ctx.rows("findings.jsonl")}
+    for fid in order:
+        f = rows.get(fid) or {}
+        if f.get("route") == "send" and str(f.get("depth") or "").upper() == "D1" and f.get("kind") in ("check", "question"):
+            fields.setdefault(fid, {})["route"] = "note"
+            fields[fid]["why_here"] = "observation with no move (D1 check or question)"
+            ctx.replace_row("findings.jsonl", dict(f, route="note"))
 
 
 def _priority_sanity(ctx, order, fields):

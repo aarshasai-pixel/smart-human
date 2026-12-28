@@ -141,6 +141,8 @@ def _fact_row(fid, section, part, cols, cells):
         note = f"{note} (date: {rest})".strip() if note else f"(date: {rest})"
     value, ref = _value_and_ref(get("value"), get("fact"))
     value, cell_as_of = _cell_parts(value)
+    if " / " in value and " / " in get("field"):
+        cell_as_of = ""   # a combined cell ('opened / balance / ...'): its first date is one part's value, not the row's as-of
     return {"fid": fid, "section": section, "part": part, "item": get("item"), "field": get("field") or "value",
             "value": value, "number": _number(value), "unit": get("unit"), "as_of": cell_as_of or as_of, "period": period,
             "trust": get("trust"), "note": note, "source": get("source"), "ref": ref,

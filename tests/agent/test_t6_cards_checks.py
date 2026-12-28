@@ -64,7 +64,8 @@ def test_check13_rate_on_running_total(tmp_path, test01):
                           field="outstanding", value="1000", number=1000.0, unit="INR", as_of="2026-10-01",
                           period="", trust="", note="", source="", ref="", owner_unknown=False)])
     ok = call(ctx, "t6_propose_finding", **_finding(
-        ctx, kind="check", title="Interest on live principal", money_formula="f0001 * 0.1",
+        ctx, kind="check", title="Interest on live principal", money_formula="f0001 * r_bank_home_loan_rate / 100",
+        money_at_stake=dict(period="per_year"),
         claims=[dict(text="A rate on live principal.", type="data", support=["f0001"],
                      as_of=ctx.run.data_cutoff)]))
     assert ok["status"] == "proposed", ok
@@ -137,3 +138,14 @@ def test_check16_check_first_when_needed(tmp_path, test01):
         claims=[dict(text="The owner field is recorded.", type="data", support=["f0001"],
                      as_of=ctx.run.data_cutoff)]))
     assert plain["status"] == "proposed", plain
+
+
+def test_check15_money_formula_must_use_ids(tmp_path, test01):
+    ctx = _cards_ctx(tmp_path, test01)
+    _put_facts(ctx, [dict(fid="f0001", section="income", part="", item="Salary",
+                          field="monthly credit", value="1000", number=1000.0, unit="INR", as_of="2026-10-01",
+                          period="", trust="", note="", source="", ref="", owner_unknown=False)])
+    fail = call(ctx, "t6_propose_finding", **_finding(ctx, kind="check", money_formula="f0001 - 500"))
+    assert fail["status"] == "rejected" and 15 in fail["checks_failed"]
+    assert any("not ids" in p for p in fail["problems"])
+
