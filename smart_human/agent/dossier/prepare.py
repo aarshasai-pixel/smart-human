@@ -93,6 +93,39 @@ def write_run(ctx, today=None):
     return meta
 
 
+def add_newer_facts(ctx):
+    """Add raw items dated after the profile as-of as facts in section 'Newer than the profile'."""
+    rec = ctx.get("dossier/facts.json") or {}
+    rows = list(rec.get("facts") or [])
+    as_of = rec.get("report_date") or ctx.run.data_cutoff or ""
+    if not as_of or not getattr(ctx, "index", None):
+        ctx.put("dossier/newer.json", {"accounts": [], "facts": 0})
+        return
+    newer, accounts = [], []
+    n = 0
+    try:
+        hits = ctx.call("t1_search", dict(date_from=as_of, sources=["bureau", "email", "doc", "sms"], limit=50))
+    except Exception:
+        hits = {}
+    for it in (hits.get("items") or []) if isinstance(hits, dict) else []:
+        day = it.get("event_date") or ""
+        if not day or day <= as_of:
+            continue
+        n += 1
+        fid = f"n{n:03d}"
+        item = it.get("entity") or it.get("counterparty") or it.get("id")
+        newer.append(dict(fid=fid, section="newer_than_profile", part="", item=item, field="newer record",
+                          value=(it.get("text") or "")[:200], number=None, unit="", as_of=day, period="",
+                          trust="", note="", source=it.get("source") or "", ref=it.get("id") or "",
+                          owner_unknown=False))
+        if item and item not in accounts:
+            accounts.append(item)
+    if newer:
+        ctx.put("dossier/facts.json", dict(rec, facts=rows + newer))
+        ctx.state.pop("_dossier", None)
+    ctx.put("dossier/newer.json", {"accounts": accounts, "facts": len(newer)})
+
+
 def load_run(ctx):
     """Reload dossier objects from the run files (or rebuild)."""
     cached = ctx.state.get("_dossier")

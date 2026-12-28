@@ -108,6 +108,20 @@ def app(environ, start_response):
     path, method = environ.get("PATH_INFO", ""), environ.get("REQUEST_METHOD", "")
     if path == "/healthz":
         return reply(start_response, 200, dict(ok=True))
+    if path == "/v1/insight-worker/advance" and method == "POST":
+        try:
+            n = int(environ.get("CONTENT_LENGTH") or 0)
+            body = json.loads(environ["wsgi.input"].read(n) or b"{}")
+            user, cid = body["user"], body["context_id"]
+        except Exception as e:  # noqa: BLE001
+            return reply(start_response, 400, dict(error=f"bad task body: {e}"[:300]))
+        try:
+            from smart_human.agent.tools.cards_platform import advance
+            ctx = service().context(user, cid)
+            out = advance(ctx, body.get("stage") or "", body.get("round") or "")
+        except Exception as e:  # noqa: BLE001
+            return reply(start_response, 503, dict(error=f"{type(e).__name__}: {e}"[:300], retry=True))
+        return reply(start_response, 200, out)
     if path != "/v1/insight-worker/investigate" or method != "POST":
         return reply(start_response, 404, dict(error="POST /v1/insight-worker/investigate"))
     try:

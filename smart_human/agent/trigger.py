@@ -108,7 +108,10 @@ def main(argv=None):
         if not api:
             print("no platform URL: pass --api or set [agent] platform_api", file=sys.stderr)
             return 2
-        body = request_body(out["context_id"], s.agent_platform_client, s.agent_platform_channel, a.intent)
+        intent = a.intent
+        if intent == "insight_user_run" and (getattr(s, "agent_investigator_mode", "") or "") == "platform_cards":
+            intent = "insight_cards_run"
+        body = request_body(out["context_id"], s.agent_platform_client, s.agent_platform_channel, intent)
         res = send_request(api, a.user, body)
         print(json.dumps(dict(request=body, response=res), indent=1))
         return 0 if res["http_status"] in (200, 202) else 1

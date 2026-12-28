@@ -28,6 +28,6 @@ Return:
 {"screen": [{"hunch_id": "id", "verdict": "applies|not_applicable|no_data", "evidence_ids": ["f0041"]}],
  "cards": [{"hunch_id": "id or null", "finding_id": "c### or null", "area": "your area group", "level": 3,
   "chain": "ids linked and the inference", "title": "short, specific", "question": "one yes/no or one number to settle",
-  "why": "the money, risk, record or deadline", "evidence_ids": ["f0041", "d003"], "tools": ["facts", "timeline", "ledger", "calc", "reference"],
+  "why": "the money, risk, record or deadline", "evidence_ids": ["f0041", "d003"], "tools": ["dossier_facts", "dossier_timeline", "dossier_ledger", "dossier_calc", "dossier_reference"],
   "confirms": "what result makes it true", "kills": "what result means stop", "money_formula": "over ids, or null",
   "ask_first": "a question only the person can answer, or empty"}]}

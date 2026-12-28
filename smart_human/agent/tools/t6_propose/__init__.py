@@ -93,8 +93,21 @@ def _store(ctx, f, status, finding_id=None, warnings=None, tier0=None):
     return dict(status=status, finding_id=fid, insight_key=key, warnings=w)
 
 
+def _remember_card_finding(ctx, finding_id):
+    loaded = ctx.state.get("_cards_part") or ctx.get("cards/loaded.json") or {}
+    part = loaded.get("part") if loaded.get("stage") == "card" else ""
+    if not part or not finding_id:
+        return
+    extras = ctx.get("cards/finding_fields.json") or {}
+    extras[finding_id] = dict(extras.get(finding_id) or {}, finding_id=finding_id, card_id=part)
+    ctx.put("cards/finding_fields.json", extras)
+
+
 def propose(ctx, args):
     phase = ctx.state.get("_session_phase")
+    card_phase = phase == "card"
+    if card_phase:
+        phase = None  # card steps always run the full checks and store the finding
     fid_in = str(args.get("finding_id") or ctx.state.get("_finding_id") or "").strip()
     f = normalise({k: v for k, v in args.items() if k not in ("finding_id", "insight_key", "verification", "status")},
                   step=ctx.trace.step)
@@ -142,6 +155,8 @@ def propose(ctx, args):
         problems += C.c14_superseded(ctx, f, cache)
         problems += C.c15_formula(ctx, f, cache)
         problems += C.c16_check_first(ctx, f)
+        problems += C.c17_money_period(ctx, f, cache)
+        problems += C.c18_account_attribution(ctx, f, cache)
         if not problems:  # the support check costs an LLM call: only when everything exact has passed
             problems += C.c5_knowledge(ctx, f, cache)
     else:
@@ -157,11 +172,13 @@ def propose(ctx, args):
                             checks=["fields", "ids", "numbers", "money", "knowledge", "person", "time", "howto", "subject"]))
     from smart_human.agent.tools.runtime import mark_candidate_proposed
     mark_candidate_proposed(ctx, out["finding_id"])
+    if card_phase:
+        _remember_card_finding(ctx, out["finding_id"])
     return out
 
 
 CLAIM = O(dict(text=S("the facts, or why they matter; one or two sentences"), type=S("data | knowledge | derived"),
-               support=L(S(), "IDs: raw (sms:, email:, doc:, bureau:, app:), fact:, page:<key>#L<n> (a profile page line), txn:, chk: for data; ref:...#sN for knowledge; calc: or count: for derived"),
+               support=L(S(), "IDs: raw (sms:, email:, doc:, bureau:, app:), fact:, page:<key>#L<n> (a profile page line), txn:, chk:, dossier f#### for data; ref:...#sN, r_*, w### for knowledge; calc:, count: or d### for derived"),
                numbers=L(O(dict(value=N(), source=S())), "optional: point a number at a specific source"),
                as_of=S("YYYY-MM-DD the claim is true as of"), strength=S("is | likely (likely must say so in words)")),
           req=("text", "type", "support", "as_of"))
@@ -185,4 +202,4 @@ def register(reg):
              "In an investigator session the model proposal is stored as given: propose sessions write a draft, "
              "and the investigation of that finding writes the proposed finding. "
              "On a platform one-area run with no session, code still checks fields, IDs, numbers, money, person, time, how-tos, subject and repeats.",
-             schema(FINDING, ["area", "subject", "person", "depth", "title", "claims", "produced_by"]), roles=("investigator",))(propose)
+             schema(FINDING, ["area", "subject", "person", "depth", "title", "claims", "produced_by"]), roles=("investigator", "card"))(propose)

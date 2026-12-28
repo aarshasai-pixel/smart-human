@@ -177,7 +177,7 @@ def run_agent_step(ctx, agent, tool_ids, user_blocks, limits, log, step_id, role
     cost = 0.0
     text = ""
     submitted = None
-    done_tools = {"submit_verdict", "submit_message", "insight_finish"}
+    done_tools = {"submit_verdict", "submit_message", "insight_finish", "cards_submit"}
     while True:
         if calls_used >= max_calls or turns >= max_turns or tokens >= token_budget or (time.time() - t0) >= timeout_s:
             return dict(outcome="STOPPED", text=text, tool_calls=calls_used, turns=turns, tokens=tokens, cost=cost,
@@ -215,8 +215,8 @@ def run_agent_step(ctx, agent, tool_ids, user_blocks, limits, log, step_id, role
             if name in done_tools and isinstance(out, dict) and not out.get("error") and out.get("status") != "rejected":
                 submitted = dict(flat)
         msgs.append(dict(role="tool", results=results))
-        if submitted and role in ("auditor", "writer"):
-            return dict(outcome="ANSWER", text=text, tool_calls=calls_used, turns=turns, tokens=tokens, cost=cost, submitted=submitted)
+        if submitted and role in ("auditor", "writer", "card", "cards_stage", "finding_support"):
+            return dict(outcome="ANSWER", text=text or "Submitted.", tool_calls=calls_used, turns=turns, tokens=tokens, cost=cost, submitted=submitted)
 
 
 def _agent_user_message(intent, step, inputs, results, depends):
@@ -269,7 +269,11 @@ class Twin:
             params = resolve_step_params(step, inputs, results)
             self.log.event(kind="step_start", intent=intent_id, step=step["id"], type=step["type"], target=step["target"])
             if step["type"] == "TOOL":
-                out = self.call_tool(user, step["target"], params, f"{intent_id}:{step['id']}:{inputs.get('context_id')}:{inputs.get('finding_id') or ''}")
+                item = (inputs.get("finding_id") or inputs.get("card_id") or inputs.get("batch")
+                        or inputs.get("story") or "")
+                extra = inputs.get("pass") or inputs.get("round") or ""
+                out = self.call_tool(user, step["target"], params,
+                                     f"{intent_id}:{step['id']}:{inputs.get('context_id')}:{item}:{extra}")
                 results[step["id"]] = out
                 steps_out.append(dict(id=step["id"], type="TOOL", target=step["target"], result=out))
                 if step["target"] == "insight_investigate_start" and not (isinstance(out, dict) and out.get("error")):
@@ -277,7 +281,19 @@ class Twin:
             else:
                 agent = self.agents[step["target"]]
                 ctx = self.svc.context(user, inputs.get("context_id"))
-                role = "auditor" if "auditor" in step["target"] else ("writer" if "writer" in step["target"] else "investigator")
+                target = step["target"]
+                if target == "card_investigator":
+                    role = "card"
+                elif target == "finding_support":
+                    role = "finding_support"
+                elif str(target).startswith("cards_"):
+                    role = "cards_stage"
+                elif "auditor" in target:
+                    role = "auditor"
+                elif "writer" in target:
+                    role = "writer"
+                else:
+                    role = "investigator"
                 policy = dict(step.get("policy") or {})
                 if role == "auditor":
                     policy.setdefault("maxToolCalls", 40)
@@ -311,7 +327,21 @@ class Twin:
             inputs = body.get("inputs") or {}
             self.log.event(kind="intent", intent=intent, request_id=key)
             self.run_intent(user, intent, inputs)
-            # review_when_audited may append more requests onto the same list
+            queued[:] = [b for b in (self.svc.cfg.extra.get("review_requests") or []) if b.get("requestId") not in seen]
+
+    def drain(self, user):
+        queued = self.svc.cfg.extra.setdefault("review_requests", [])
+        seen = set()
+        while queued:
+            body = queued.pop(0)
+            key = body.get("requestId")
+            if key in seen:
+                continue
+            seen.add(key)
+            intent = body.get("intentId")
+            inputs = body.get("inputs") or {}
+            self.log.event(kind="intent", intent=intent, request_id=key)
+            self.run_intent(user, intent, inputs)
             queued[:] = [b for b in (self.svc.cfg.extra.get("review_requests") or []) if b.get("requestId") not in seen]
 
 
@@ -417,7 +447,11 @@ def run_twin(user, source, cfg, out_dir, llm=None, write_messages=True):
     rows, skipped = seed_plan(cfg.model or "gemini-3.1-flash-lite", None)
     twin = Twin(svc, log, rows)
     cid = built["context_id"]
-    run = twin.run_intent(user, "insight_user_run", dict(context_id=cid))
+    mode = (cfg.extra or {}).get("investigator_mode") or "sessions"
+    start = "insight_cards_run" if mode == "platform_cards" else "insight_user_run"
+    run = twin.run_intent(user, start, dict(context_id=cid))
+    if mode == "platform_cards":
+        twin.drain(user)
     ctx = svc.context(user, cid)
     if write_messages:
         for f in ctx.rows("findings.jsonl"):
@@ -447,8 +481,8 @@ def main(argv=None):
     ap.add_argument("--shared")
     ap.add_argument("--memory")
     ap.add_argument("--no-write", action="store_true")
-    ap.add_argument("--investigator-mode", choices=("sessions", "single", "cards"),
-                    help="sessions (default), single, or cards; staging stays on sessions until the owner switches")
+    ap.add_argument("--investigator-mode", choices=("sessions", "single", "cards", "platform_cards"),
+                    help="sessions (default), single, cards, or platform_cards")
     a = ap.parse_args(argv)
     from smart_human.agent.context import AgentConfig
     from smart_human.config import settings

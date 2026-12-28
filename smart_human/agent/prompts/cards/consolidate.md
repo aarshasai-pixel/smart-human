@@ -12,4 +12,4 @@ For each merged insight:
 - cite evidence_ids from the members only (f####, d###, r_*), never new ones;
 - drop nothing that is true and useful for the person; remove only repetition and anything the Current state block shows is outdated.
 
-Return: {"reasoning": "...", "insights": [{candidate insight fields..., "member_ids": ["c003", "c017"], "value": "high|medium|low", "depth": 2}]}
+Return: {"reasoning": "...", "insights": [{candidate insight fields..., "member_ids": ["find:...", "find:..."], "value": "high|medium|low", "depth": 2}]}

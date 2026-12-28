@@ -276,7 +276,7 @@ def run(ctx):
     note = (f"cut-off {cutoff}; {sum(counts.values())} items; {len(missing)} missing source(s)"
             f"{'; stale: ' + ', '.join(stale) if stale else ''}; current state {len(cs.lines)} lines")
     from smart_human.agent.dossier.prepare import investigator_mode, write_run
-    if investigator_mode(ctx) == "cards":
+    if investigator_mode(ctx) in ("cards", "platform_cards"):
         meta = write_run(ctx, today=cutoff)
         if meta:
             note += f"; dossier {meta['facts']} facts, {meta['derived']} derived"

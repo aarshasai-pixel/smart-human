@@ -8,4 +8,4 @@ Do NOT group insights that only share an account, a theme or a root cause: a loa
 
 Every id must appear in exactly one group; most groups will have one id.
 
-Return: {"reasoning": "...", "stories": [{"label": "short: the move + account", "ids": ["c003"]}]}
+Return: {"reasoning": "...", "stories": [{"label": "short: the move + account", "ids": ["find:..."]}]}

@@ -9,4 +9,4 @@ Task: you get this person's brief and their checked insights (already merged: on
 Surprise counts: an insight that tells the person something they probably do not know (it carries an "aha" with a figure) ranks above one that repeats what they already know (pay the overdue, resolve the loan). An obvious move with no aha and no figure is routed "note" unless it has a deadline, a penalty or a gain of its own.
 Do not drop anything: every id you receive must appear exactly once in "order".
 
-Return: {"reasoning": "...", "order": [{"id": "c###", "value": "high|medium|low", "depth": 1, "why_here": "one line", "route": "send|note", "note_why": "only for notes"}]}
+Return: {"reasoning": "...", "order": [{"id": "find:...", "value": "high|medium|low", "depth": 1, "why_here": "one line", "route": "send|note", "note_why": "only for notes"}]}

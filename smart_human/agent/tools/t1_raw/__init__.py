@@ -11,7 +11,7 @@ from smart_human.agent.core.errors import ToolError
 from smart_human.agent.tools.base import I, L, N, S, clean_enum, schema
 from smart_human.agent.tools.t1_raw.index import DISTINCT_BY, FACET_BY, FilterError
 
-ROLES_READ = ("investigator", "auditor")
+ROLES_READ = ("investigator", "auditor", "card")
 FILTERS = {
     "sources": L(S(), "any of sms, email, doc, bureau, app"),
     "sender": S("exact sender ID, or a prefix (JIO)"),

@@ -12,6 +12,14 @@ import tempfile
 from smart_human.agent.sources.base import DataSource
 
 
+def _cache_has_files(dest):
+    """True when a cached GCS copy actually holds files. An empty directory is treated as a miss."""
+    for _, _, files in os.walk(dest):
+        if files:
+            return True
+    return False
+
+
 def local_folder(where):
     """A folder an adapter can read with plain paths. A gs://bucket/prefix is copied once to a local cache (the
     adapters open files by path) and the cache is reused by every process on the machine. The copy is made in a
@@ -21,8 +29,10 @@ def local_folder(where):
     from smart_human.agent.core.store import open_store
     root = os.environ.get("AGENT_SOURCE_CACHE") or os.path.join(tempfile.gettempdir(), "agent_sources")
     dest = os.path.join(root, hashlib.sha1(where.encode()).hexdigest()[:16])
-    if os.path.isdir(dest):
+    if os.path.isdir(dest) and _cache_has_files(dest):
         return dest
+    if os.path.isdir(dest):
+        shutil.rmtree(dest, ignore_errors=True)
     store = open_store(where)
     keys = [k for k in store.list("") if not k.endswith("/")]
     if not keys:

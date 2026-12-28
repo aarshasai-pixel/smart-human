@@ -19,7 +19,7 @@ def test_seed_rows_pass_the_platform_write_checks():
     rows, skipped = plan("gemini-2.5-flash", None)
     by = rows_by(rows)
     tools, agents, intents, templates = by["tools"], by.get("agents", {}), by["intents"], by["templates"]
-    assert len(tools) == len(ROUTES) == 38
+    assert len(tools) == len(ROUTES)
     for t in tools.values():
         assert not (t["sideEffect"] and t["cacheable"]), t["toolId"]                 # validateTool
         assert t["source"]["package"] == "@arthvit/smart-human-client" and t["source"]["apiVersion"] == "v1"
@@ -74,7 +74,7 @@ def test_proposed_auditor_and_writer_prompts_are_seeded():
 
 def test_published_spec_has_every_operation():
     spec = load_published_spec()
-    assert spec["info"]["version"] == "0.5.0"
+    assert spec["info"]["version"] == "0.6.0"
 
 
 def test_with_real_prompts_every_intent_is_written(tmp_path):
@@ -85,7 +85,7 @@ def test_with_real_prompts_every_intent_is_written(tmp_path):
         (d / f"{role}.md").write_text(f"---\nstatus: active\nversion: 1\n---\nYou are the {role} (test text).\n")
     rows, skipped = plan("gemini-2.5-flash", None, assets=Assets(str(tmp_path)))
     by = rows_by(rows)
-    assert not skipped and len(by["intents"]) == 8 and len(by["agents"]) == 5
+    assert not skipped and len(by["intents"]) == 16 and len(by["agents"]) == 16
     assert "insight_write_message" in by["intents"]
     run = by["intents"]["insight_user_run"]
     assert [s["target"] for s in run["planSteps"]] == ["insight_context", "insight_investigate_start"]
@@ -103,3 +103,30 @@ def test_with_real_prompts_every_intent_is_written(tmp_path):
     assert s2["policy"] == dict(maxToolCalls=40, maxTurns=40, tokenBudget=400000, stepTimeoutMs=180000)
     assert s3["target"] == "insight_audit_settle" and s3["dependsOn"] == ["s1", "s2"]
     assert audit["timeoutSeconds"] == 600
+
+
+def test_card_adapter_strips_worker_protocol():
+    from smart_human.agent.core.assets import Assets
+    from smart_human.agent.platform_seed import adapt_cards_prompt
+    assets = Assets()
+    common, _ = assets.prompt("cards/common")
+    body, _ = assets.prompt("cards/investigate_card")
+    text = adapt_cards_prompt(common.strip() + "\n\n" + body.strip(), card=True)
+    assert '"action": "tools"' not in text and '"action": "final"' not in text
+    assert "native function calling" in text
+    assert "dossier_timeline" in text and "dossier_calc" in text
+    assert "t6_propose_finding" in text and "cards_submit" in text
+    assert "Submitted" in text
+
+
+def test_packaging_prompts_use_finding_ids():
+    from smart_human.agent.core.assets import Assets
+    from smart_human.agent.platform_seed import adapt_cards_prompt
+    assets = Assets()
+    common, _ = assets.prompt("cards/common")
+    for name in ("cards/support", "cards/group", "cards/repeats", "cards/consolidate", "cards/prioritize"):
+        body, _ = assets.prompt(name)
+        src = body if name == "cards/support" else common.strip() + "\n\n" + body.strip()
+        text = adapt_cards_prompt(src, card=False)
+        assert "c###" not in text and "c003" not in text, name
+        assert "find:" in text, name

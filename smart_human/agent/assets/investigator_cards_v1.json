@@ -3,7 +3,7 @@
   "breadth": "split",
   "parallel": 8,
   "sweep_batch_size": 10,
-  "max_cards": 40,
+  "max_cards": 150,
   "card_max_turns": 8,
   "card_uncertain_turns": 2,
   "card_tool_calls": 12,
@@ -27,5 +27,24 @@
     "consolidate": 0.1,
     "repeats": 0.1,
     "prioritize": 0.2
+  },
+  "card_window": 8,
+  "stage_deadline_seconds": 900,
+  "specialist_groups": ["debt", "bureau", "income", "fees", "insurance", "bills", "legal", "savings", "lifestyle", "synthesis"],
+  "breadth_extra": {"section_sweep": false, "item_sweep": false},
+  "platform_token_budget": {"stage": 200000, "card": 700000, "support": 100000},
+  "platform_max_output_tokens": {"stage": 16000, "card": 8000, "support": 8000},
+  "shapes": {
+    "understand": {"required": ["summary"], "types": {"summary": "string"}},
+    "sweep": {"required": ["items"], "types": {"items": "array"}},
+    "explore": {"required": ["candidates"], "types": {"candidates": "array"}},
+    "specialist": {"required": ["cards"], "types": {"cards": "array", "screen": "array"}},
+    "card": {"required": ["answer"], "types": {"answer": "string"}},
+    "gap": {"required": ["candidates"], "types": {"candidates": "array"}},
+    "support": {"required": ["verdicts"], "types": {"verdicts": "array"}},
+    "group": {"required": ["stories"], "types": {"stories": "array"}},
+    "repeats": {"required": ["stories"], "types": {"stories": "array"}},
+    "consolidate": {"required": ["insights"], "types": {"insights": "array"}},
+    "prioritize": {"required": ["order"], "types": {"order": "array"}}
   }
 }

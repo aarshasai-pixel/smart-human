@@ -100,24 +100,24 @@ def support(ctx):
     rows = _open(ctx)
     size = int(cfg_of(ctx).get("support_batch_size") or 6)
     batches = [rows[i:i + size] for i in range(0, len(rows), size)]
-    fields = _fields(ctx)
-    log = []
-    for batch in batches:
-        items = [_cited(ctx, f) for f in batch]
-        res = _ask(ctx, "finding_support", "support", json.dumps(items, ensure_ascii=False, indent=1),
-                   require=("verdicts",)) or {"verdicts": []}
-        by_id = {v.get("id"): v for v in res.get("verdicts") or []}
-        for f in batch:
-            v = by_id.get(f["finding_id"]) or {}
-            verdict = v.get("verdict") or "partly"
-            fields.setdefault(f["finding_id"], {})["support"] = verdict
-            fields[f["finding_id"]]["support_why"] = v.get("why")
-            log.append(dict(id=f["finding_id"], verdict=verdict, why=v.get("why")))
-            if verdict == "no":
-                ctx.replace_row("findings.jsonl", dict(f, status="held", status_reason="support: cited facts do not support the claim"))
-    _save_fields(ctx, fields)
-    ctx.put("cards/support.json", log)
-    return log
+    from smart_human.agent.tools.cards_stage import answered_ids, apply_support, expected_ids, stage_input
+    ctx.put("cards/support_batches.json", {"ids": [[f["finding_id"] for f in b] for b in batches]})
+    for i, batch in enumerate(batches):
+        part = f"s{i + 1}"
+        got, _ = stage_input(ctx, "support", part)
+        user = (got or {}).get("input") or json.dumps([_cited(ctx, f) for f in batch], ensure_ascii=False, indent=1)
+        res = _ask(ctx, "finding_support", "support", user, require=("verdicts",)) or {"verdicts": []}
+        missing = [x for x in expected_ids(ctx, "support", part) if x not in answered_ids("support", res)]
+        if missing:
+            again = _ask(ctx, "finding_support", "support",
+                         user + "\n\nAnswer only these finding ids: " + ", ".join(missing),
+                         require=("verdicts",)) or {"verdicts": []}
+            have = {v.get("id"): v for v in res.get("verdicts") or []}
+            for v in again.get("verdicts") or []:
+                have[v.get("id")] = v
+            res = dict(res, verdicts=list(have.values()))
+        apply_support(ctx, res, part)
+    return list(ctx.get("cards/support.json") or [])
 
 
 def group_stories(ctx, prompt="group"):
@@ -126,21 +126,17 @@ def group_stories(ctx, prompt="group"):
                                claim=" ".join(c.get("text") or "" for c in f.get("claims") or []),
                                evidence_ids=[s for c in f.get("claims") or [] for s in c.get("support") or []])
                           for f in rows], ensure_ascii=False, indent=1)
-    res = _ask(ctx, prompt, prompt, f"## Insights ({len(rows)})\n{listing}", require=("stories",)) or {"stories": []}
-    fields = _fields(ctx)
-    ids, seen = {f["finding_id"] for f in rows}, set()
-    for st in res.get("stories") or []:
-        label = str(st.get("label") or "").strip()
-        for fid in st.get("ids") or []:
-            if fid in ids and fid not in seen and label:
-                fields.setdefault(fid, {})["story"] = label
-                seen.add(fid)
-    for f in rows:
-        if f["finding_id"] not in seen:
-            fields.setdefault(f["finding_id"], {})["story"] = f"{f.get('title') or f['finding_id']} [{f['finding_id']}]"
-    _save_fields(ctx, fields)
-    ctx.put("cards/stories.json", {"model": res, "unassigned": sorted(ids - seen)})
-    return fields
+    from smart_human.agent.tools.cards_stage import answered_ids, apply_group, expected_ids, stage_input
+    got, _ = stage_input(ctx, prompt if prompt in ("group", "repeats") else "group")
+    user = (got or {}).get("input") or f"## Insights ({len(rows)})\n{listing}"
+    res = _ask(ctx, prompt, prompt, user, require=("stories",)) or {"stories": []}
+    missing = [x for x in expected_ids(ctx, prompt, "") if x not in answered_ids(prompt, res)]
+    if missing:
+        again = _ask(ctx, prompt, prompt, user + "\n\nPlace only these finding ids: " + ", ".join(missing),
+                     require=("stories",)) or {"stories": []}
+        res = dict(res, stories=list(res.get("stories") or []) + list(again.get("stories") or []))
+    apply_group(ctx, res, prompt=prompt)
+    return _fields(ctx)
 
 
 def consolidate(ctx):
@@ -159,9 +155,12 @@ def consolidate(ctx):
                       action=(f.get("action") or {}).get("text"),
                       evidence_ids=[s for c in f.get("claims") or [] for s in c.get("support") or []])
                  for f in members]
-        res = _ask(ctx, f"consolidate:{members[0]['finding_id']}", "consolidate",
-                   f"## Story: {key}\n## The {len(members)} insights in this story\n{json.dumps(cards, ensure_ascii=False, indent=1)}",
-                   require=("insights",)) or {}
+        from smart_human.agent.tools.cards_stage import stage_input
+        ctx.put("cards/stories_built.json", {"stories": {key: [f["finding_id"] for f in members]}})
+        got, _ = stage_input(ctx, "consolidate", key)
+        user = (got or {}).get("input") or (
+            f"## Story: {key}\n## The {len(members)} insights in this story\n{json.dumps(cards, ensure_ascii=False, indent=1)}")
+        res = _ask(ctx, f"consolidate:{members[0]['finding_id']}", "consolidate", user, require=("insights",)) or {}
         apart = []
         covered = set()
         for ins in res.get("insights") or []:
@@ -231,6 +230,8 @@ def _tier0_one(ctx, f):
         problems += C.c14_superseded(ctx, f, cache)
         problems += C.c15_formula(ctx, f, cache)
         problems += C.c16_check_first(ctx, f)
+        problems += C.c17_money_period(ctx, f, cache)
+        problems += C.c18_account_attribution(ctx, f, cache)
     return problems
 
 
@@ -259,9 +260,11 @@ def ordering(ctx):
     brief = ctx.get("cards/brief.json") or {}
     res = {"order": []}
     if ctx.llm is not None and listing:
-        res = _ask(ctx, "prioritize", "prioritize",
-                   f"## Brief\n{brief.get('summary', '')}\n\n## Checked insights\n{json.dumps(listing, ensure_ascii=False, indent=1)}",
-                   require=("order",)) or {"order": []}
+        from smart_human.agent.tools.cards_stage import stage_input
+        got, _ = stage_input(ctx, "prioritize")
+        user = (got or {}).get("input") or (
+            f"## Brief\n{brief.get('summary', '')}\n\n## Checked insights\n{json.dumps(listing, ensure_ascii=False, indent=1)}")
+        res = _ask(ctx, "prioritize", "prioritize", user, require=("order",)) or {"order": []}
     fields = _fields(ctx)
     seen, order = set(), []
     for o in res.get("order") or []:
@@ -333,6 +336,6 @@ def send_ids(ctx):
 
 
 def dispatch(ctx, cards_fn, stub_fn):
-    if investigator_mode(ctx) == "cards":
+    if investigator_mode(ctx) in ("cards", "platform_cards"):
         return cards_fn(ctx)
     return stub_fn(ctx)
