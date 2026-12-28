@@ -1,6 +1,7 @@
 """The exact checks of T6 (§6). Each returns problems in plain words the model can act on (§9), tagged with its check
 number for the trace (P11). Judgment checks are not here (K3): cause words -> auditor, URLs and app paths -> Tier 0,
 current-state contradictions -> safety and consistency."""
+import json
 import re
 from datetime import date
 
@@ -329,10 +330,37 @@ def _cited_ids(f):
     return list(dict.fromkeys(ids))
 
 
+TAX = re.compile(r"(?i)\b(tax|deduct\w*|80c|80d|80e|24\s*\(?b\)?|section 24|regime|rebate|exempt\w*)\b")
+TAX_BASE = re.compile(r"(?i)\b(interest|premium|deduct\w*|limit|cap|paid|contribution|investment|principal|repaid|rent)\b")
+
+
+def _tax_base_as_saving(ctx, f, formula):
+    """A tax finding whose money is the interest, premium or deduction itself: the saving is that amount times the
+    person's tax rate, not the amount."""
+    blob = f"{f.get('title') or ''} {f.get('area') or ''} " + " ".join(c.get("text") or "" for c in f.get("claims") or [])
+    if not TAX.search(blob):
+        return []
+    ids = [i for i in FORMULA_IDS.findall(formula)
+           if dossier_kind(i) in ("dossier_fact", "dossier_derived") or i.startswith("r_")]
+    if not ids or "*" in formula or "/" in formula:
+        return []
+    facts, _ = _dossier_facts(ctx)
+    base = [i for i in ids if (i.startswith("r_") and re.search(r"(?i)limit|cap|deduct", i))
+            or TAX_BASE.search(f"{(facts.get(i) or {}).get('field') or ''} {(facts.get(i) or {}).get('item') or ''}")]
+    if base:
+        return [P(12, f"the money is the interest, premium or deduction itself {base[:4]}: a deduction is not the "
+                      "tax saved. Price the saving as the deductible amount times the tax rate (r_tax_slab_low, _mid or "
+                      "_top, marked illustrative), or drop the money and keep the step")]
+    return []
+
+
 def c12_saving_not_stock(ctx, f, cache):
     """Check 12: a saving that is only a balance or a total is not a saving."""
     money = f.get("money_at_stake") or {}
     formula = str(f.get("money_formula") or money.get("formula") or "")
+    tax = _tax_base_as_saving(ctx, f, formula) if formula else []
+    if tax:
+        return tax
     blob = f"{f.get('title') or ''} {f.get('kind') or ''} " + " ".join(c.get("text") or "" for c in f.get("claims") or [])
     if not SAVING_WORDS.search(blob) and f.get("kind") != "save":
         return []
@@ -380,33 +408,104 @@ def c13_rate_on_nonbase(ctx, f, cache):
     return []
 
 
-def c14_superseded(ctx, f, cache):
-    """Check 14: a cited value superseded by a newer value of the same field."""
+DMY = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b")
+FIELD_SOURCE = re.compile(r"\([^)]*\)")
+FIELD_FILLER = re.compile(r"(?i)\b(principal|last|stated|current|latest|reported|as on|as of)\b")
+# A state (a rate, a balance, a status) is replaced by its newer value; an amount over a period (interest paid in a
+# year, spend in a month) is not, since two periods are two facts.
+STATE_FIELD = re.compile(r"(?i)\b(rate|roi|apr|outstanding|balance|status|emi|instal+ment|tenure|emis? left|limit|"
+                         r"overdue|score|principal)\b")
+FLOW_FIELD = re.compile(r"(?i)\b(paid|total|spent|spend|charges?|received|credited|debited|for fy|per year|in the year|"
+                        r"during|window|count|number of)\b")
+
+
+def _same_value(a, b):
+    try:
+        return abs(float(str(a).replace(",", "")) - float(str(b).replace(",", ""))) < 1e-9
+    except (TypeError, ValueError):
+        return str(a).strip().lower() == str(b).strip().lower()
+
+
+def _fact_date(r):
+    """A fact's date: its as_of, else a date written in its item or field (a statement 'dated 24.12.2025')."""
+    from smart_human.agent.dossier.facts import parse_date
+    d = parse_date(r.get("as_of"))
+    if d:
+        return d
+    for text in (r.get("item"), r.get("field")):
+        m = DMY.search(str(text or ""))
+        if m:
+            try:
+                return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                pass
+        d = parse_date(text)
+        if d:
+            return d
+    return None
+
+
+def _fact_key(r):
+    """(account, field) with the source label dropped: 'interest rate (bureau)' and 'interest rate (lender letter)'
+    of account ..1234 are one field. The account is its last four digits when the item names them."""
+    item = str(r.get("item") or "")
+    tail = TAIL.search(item)
+    acct = tail.group(1).lower() if tail else re.sub(r"\W+", " ", item.lower()).strip()
+    field = FIELD_FILLER.sub(" ", FIELD_SOURCE.sub(" ", str(r.get("field") or "").lower()))
+    return acct, re.sub(r"\s+", " ", field).strip()
+
+
+def newer_values(ctx, ids):
+    """For each cited dossier fact, the newest fact of the same account and field that is dated later and holds a
+    different value: [{cited, cited_value, cited_as_of, newer, value, as_of, field}]. Any profile, any field."""
     facts, rows = _dossier_facts(ctx)
     if not rows:
         return []
-    from smart_human.agent.dossier.facts import parse_date
+    by_key = {}
+    for o in rows:
+        if o.get("section") == "newer_than_profile":
+            continue
+        k = _fact_key(o)
+        if k[0] and k[1]:
+            by_key.setdefault(k, []).append(o)
     out = []
-    for i, c in enumerate(f.get("claims") or [], 1):
-        for sid in c.get("support") or []:
-            r = facts.get(sid)
-            if not r:
+    for sid in dict.fromkeys(ids or []):
+        r = facts.get(sid)
+        bare_field = FIELD_SOURCE.sub(" ", str((r or {}).get("field") or ""))
+        if not r or not STATE_FIELD.search(bare_field) or FLOW_FIELD.search(bare_field):
+            continue
+        d0 = _fact_date(r)
+        if not d0:
+            continue
+        best = None
+        for o in by_key.get(_fact_key(r), []):
+            if o.get("fid") == sid:
                 continue
-            d0 = parse_date(r.get("as_of"))
-            if not d0:
+            if r.get("period") and o.get("period") and o.get("period") != r.get("period"):
                 continue
-            key = (r.get("section"), r.get("item"), r.get("field"))
-            newer = None
-            for o in rows:
-                if o.get("fid") == sid or (o.get("section"), o.get("item"), o.get("field")) != key:
-                    continue
-                if o.get("period") != r.get("period"):
-                    continue
-                d1 = parse_date(o.get("as_of"))
-                if d1 and d1 > d0 and (newer is None or d1 > newer[0]):
-                    newer = (d1, o["fid"])
-            if newer:
-                out.append(P(14, f"claim {i}: {sid} is superseded by {newer[1]}, a newer value of the same field: cite {newer[1]}"))
+            if _same_value(o.get("value"), r.get("value")):
+                continue
+            d1 = _fact_date(o)
+            if d1 and d1 > d0 and (best is None or d1 > best[0]):
+                best = (d1, o)
+        if best:
+            o = best[1]
+            out.append(dict(cited=sid, cited_value=r.get("value"), cited_as_of=d0.isoformat(), newer=o["fid"],
+                            value=o.get("value"), as_of=best[0].isoformat(), field=o.get("field")))
+    return out
+
+
+def c14_superseded(ctx, f, cache):
+    """Check 14: a cited value superseded by a newer value of the same account and field (any source label). Citing
+    both, the old and the new, is a comparison and passes; citing only the old one is stale."""
+    cited = _cited_ids(f)
+    out = []
+    for n in newer_values(ctx, cited):
+        if n["newer"] in cited:
+            continue
+        out.append(P(14, f"{n['cited']} ({n['cited_value']}, {n['cited_as_of']}) is out of date: {n['newer']} "
+                         f"({n['value']}, {n['as_of']}) is a newer value of the same account and field. Use "
+                         f"{n['newer']}, or cite both and say what changed"))
     return out
 
 
@@ -416,6 +515,12 @@ def c15_formula(ctx, f, cache):
     if not formula:
         return []
     from smart_human.agent.dossier.calc import CalcError, evaluate, ids_in
+    period = (f.get("money_at_stake") or {}).get("period") or f.get("money_period") or ""
+    bare = _bare_numbers(formula, period)
+    if bare:
+        return [P(15, f"money formula uses numbers that are not ids: {bare[:6]}. Build it only from fact, derived or "
+                      "public-value ids (copy the formula dossier_calc used); a whole number 1 to 12 (months) or 100 "
+                      "is allowed only as a multiplier or divisor, with the period set. A limit, cap or balance on its own is not money saved")]
 
     def resolve_n(ident):
         r = cache(ident)
@@ -438,7 +543,54 @@ def c15_formula(ctx, f, cache):
     missing = [i for i in ids_in(formula) if not cache(i).get("exists")]
     if missing:
         return [P(15, f"money formula cites ids that do not exist: {missing[:6]}")]
+    ids = FORMULA_IDS.findall(formula)
+    if ids and all(_is_rate(ctx, i, cache) for i in ids):
+        return [P(15, f"the money is only a rate {ids[:4]}, not an amount: multiply the rate by the balance it "
+                      "applies to (an outstanding, a balance moved) and divide by 100, or drop the money")]
     return []
+
+
+def _is_rate(ctx, ident, cache):
+    if ident.startswith("r_"):
+        return bool(RATE_ID.match(ident))
+    facts, _ = _dossier_facts(ctx)
+    row = facts.get(ident)
+    if row:
+        return bool(re.search(r"(?i)\b(rate|roi|apr)\b", str(row.get("field") or "")))
+    rec = (cache(ident) if cache else {}) or {}
+    label = json.dumps(rec.get("record") or rec, default=str)[:400]
+    return bool(re.search(r"(?i)\b(rate|roi|apr)\b", label)) and not re.search(r"(?i)\b(outstanding|balance|amount)\b", label)
+
+
+COUNTS = frozenset(range(1, 13))
+
+
+def bare_literals(formula, period):
+    """Number literals in a money formula that are not allowed: every literal except, with a period set, a whole
+    number 1 to 12 (months) or 100 used as a multiplier or divisor. A rate or amount typed in (emi(x, 8.0, n),
+    x - 3599) is never allowed: it must be an id. The same rule as dossier_calc."""
+    import ast
+    try:
+        tree = ast.parse(formula.strip(), mode="eval")
+    except SyntaxError:
+        return []
+    scaling = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mult, ast.Div)):
+            for side in (node.left, node.right):
+                if isinstance(side, ast.Constant):
+                    scaling.add(id(side))
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            ok = period and id(node) in scaling and (node.value in COUNTS or node.value == 100)
+            if not ok:
+                out.append(node.value)
+    return out
+
+
+def _bare_numbers(formula, period):
+    return bare_literals(formula, period)
 
 
 PERIOD_YEAR = re.compile(r"(?i)\b(per[_ ]year|yearly|annual|a year|/year)\b")
@@ -506,3 +658,202 @@ def c16_check_first(ctx, f):
     if depends:
         why.append("the move depends on something only the user knows")
     return [P(16, "add a check-first question: " + "; ".join(why))]
+
+
+HANDOFF = re.compile(r"(?i)^\s*(?:\d+[.)]\s*)?(?:please\s+|first,?\s+)?(check|verify|confirm|review|look (?:at|into|for|through|up)|"
+                     r"identify|estimate|calculate|work out|find out|audit|assess|evaluate|go through|determine|"
+                     r"document|list|figure out|see (?:if|whether)|locate|retrieve|download|gather|collect|obtain|extract|"
+                     r"find|log (?:in|into)|note down)\b")
+# "contact the lender to confirm ...": asking someone for what the records already show
+CONTACT_ASK = re.compile(r"(?i)^\s*(?:\d+[.)]\s*)?(contact|call|ask|email|write to|inquire|enquire|speak)\b.*"
+                         r"\b(?:to|and)\s+(?:confirm|verify|check|find out|learn|identify|get the|obtain the)\b")
+RATE_ASK = re.compile(r"(?i)\b(interest rates?|rate of interest|roi|apr)\b")
+# What the person's own records hold: balances, transactions, charges taken, income and credits, mandates, debts,
+# messages and letters received, how much is spent or kept aside.
+DATA_THING = re.compile(r"(?i)\b(statements?|balances?|transactions?|e-?mails?|sms|messages?|notifications?|fees?|"
+                        r"charges? (?:taken|levied|applied|posted)|income|salary|take-home|inflows?|credits? received|"
+                        r"debits?|mandates?|nach|autopays?|debts?|liabilit\w*|total (?:monthly )?(?:emis?|payments|spend)|"
+                        r"spend\w*|expenses|emergency|buffer|surplus|usage|unused|payers?|receipts?|recoveries|"
+                        r"outstanding|idle (?:cash|money|balance|funds)|letters?|notices?|certificates?|reward points?|"
+                        r"emi (?:amount|dates?)|due dates?|premium amounts?|sum (?:insured|assured))\b")
+# What only the person, the lender or a document they hold can show: terms, offers, policies, plans.
+EXTERNAL = re.compile(r"(?i)\b(agreement|policy (?:document|wording|terms)|insurance policy|terms|offer|plans? (?:on|in) the|"
+                      r"app for (?:the )?(?:plan|offer)|schedule of charges|website|portal for (?:the )?(?:plan|offer)|"
+                      r"with (?:the )?(?:lender|bank|insurer) (?:on|about|whether)|quote)\b")
+RECORDS_LACK = re.compile(r"(?i)(records? (?:have|has|hold|holds|show|shows) no|records? lack|not in (?:the|your) "
+                          r"(?:data|records)|data (?:has|holds|shows) no|(?:data|records) (?:can'?t|cannot|do not|does not) "
+                          r"show|no record of|only you know|only the (?:holder|person) knows)")
+
+
+# "keep 3-6 months of expenses" without the amount: the buffer is the person's monthly spend times
+# r_emergency_fund_months, worked out with dossier_calc and written as an amount with its id.
+BUFFER = re.compile(r"(?i)\b(buffer|emergency (?:fund|reserve|corpus)|\d\s*(?:-|to)\s*\d+\s*months? of (?:\w+ ){0,3}"
+                    r"(?:expenses|spend\w*|costs))\b")
+BUFFER_SIZED = re.compile(r"(?i)(\bcalc:|r_emergency_fund_months|\b[fdw]\d{3,4}[a-z]?\s*(?:x|×|\*|times)\s*\w|"
+                          r"\b\d+\s*(?:x|×|\*|times)\s*[fdw]\d{3,4})")
+
+
+def _steps(f):
+    steps = [str(s) for s in f.get("steps") or [] if str(s).strip()]
+    if steps:
+        return steps
+    action = f.get("action")
+    text = action.get("text") if isinstance(action, dict) else action
+    return [ln for ln in str(text or "").splitlines() if re.match(r"\s*\d+[.)]", ln)]
+
+
+def _dossier_has_rates(ctx):
+    """True when the dossier holds an implied or stated loan rate (derived 'implied annual rate', or a rate fact)."""
+    try:
+        for d in (ctx.get("dossier/derived.json") or {}).get("derived") or []:
+            if str(d.get("name") or "").startswith("implied annual rate"):
+                return True
+        for r in (ctx.get("dossier/facts.json") or {}).get("facts") or []:
+            if re.match(r"(?i)^(interest rate|roi|apr)", str(r.get("field") or "")) and r.get("number"):
+                return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
+def c19_handoff(ctx, f):
+    """Check 19: a step that hands the person a check the records can answer (the latest balance, whether a card is
+    used or charges a fee, a total, a buffer, whether a letter came, who sent a credit). Run it with the tools and
+    write the result into the claim or step; a step may still ask the person when it says what the records lack."""
+    bad = []
+    rates = _dossier_has_rates(ctx)
+    for n, step in enumerate(_steps(f), 1):
+        asks = HANDOFF.search(step) or CONTACT_ASK.search(step)
+        if asks and DATA_THING.search(step) and not EXTERNAL.search(step) and not RECORDS_LACK.search(step):
+            bad.append((n, step.strip()[:90]))
+        elif asks and rates and RATE_ASK.search(step) and not re.search(r"\bd\d{3}\b", step):
+            bad.append((n, step.strip()[:90]))   # the dossier already holds an implied or stated rate
+        elif BUFFER.search(step) and not BUFFER_SIZED.search(step) and not RECORDS_LACK.search(step):
+            bad.append((n, step.strip()[:90]))
+    if not bad:
+        return []
+    shown = "; ".join(f"step {n}: '{t}'" for n, t in bad[:3])
+    return [P(19, f"{shown} hands the person a check the records can answer. Run it with the tools (t1_search for "
+                  "the newest balance, charges, letters or credits; the account's timeline; dossier_calc for totals, "
+                  "buffers and the amount to move), put the result and its ids in the claim or step, and make the step "
+                  "the move itself (which account, how much, by when). If the records cannot show it, say so in the "
+                  "step ('the records have no ...') or put it in ask_first")]
+
+
+NOTHING_TO_DO = re.compile(r"(?i)\b(no (?:further )?action (?:is )?(?:required|needed)|nothing (?:to do|needs to be done)|"
+                           r"no discrepancy|no (?:issue|problem)s? (?:found|evident|visible)|is (?:active and )?current and|"
+                           r"continue (?:as is|paying as usual)|no change (?:is )?needed)\b")
+
+
+def c20_nothing_to_do(ctx, f):
+    """Check 20: a 'finding' that says there is nothing to act on is the card's 'no', not an insight."""
+    action = f.get("action")
+    text = action.get("text") if isinstance(action, dict) else action
+    blob = " ".join([str(f.get("title") or ""), str(text or "")] + [str(c.get("text") or "") for c in f.get("claims") or []])
+    if NOTHING_TO_DO.search(blob):
+        return [P(20, "this says there is nothing to act on: that is the card's answer no. Answer no, with the fact "
+                      "that meets the kill condition in why_no, instead of a finding")]
+    return []
+
+
+# ---- check 21: a cash-flow direction read the wrong way
+FLOW_VALUE = re.compile(r"(?i)\bin\s+([\d,]+(?:\.\d+)?)\s*;\s*out\s+([\d,]+(?:\.\d+)?)")
+SPEND_WORDS = re.compile(r"(?i)\b(spend\w*|spent|outflows?|expens\w+|costs?|paid out|money out|budget|baseline)\b")
+NUM_IN_TEXT = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _texts(f):
+    out = [str(f.get("title") or "")] + [str(c.get("text") or "") for c in f.get("claims") or []]
+    out += _steps(f)
+    action = f.get("action")
+    out.append(str(action.get("text") if isinstance(action, dict) else action or ""))
+    return [t for t in out if t.strip()]
+
+
+def _nums(text):
+    vals = set()
+    for m in NUM_IN_TEXT.findall(text):
+        try:
+            vals.add(float(m.replace(",", "")))
+        except ValueError:
+            pass
+    return vals
+
+
+def c21_direction(ctx, f, cache):
+    """Check 21: a month's 'in A ; out B' line read the wrong way: A (money coming in) used as spending, or B as income."""
+    facts, _ = _dossier_facts(ctx)
+    flows = []
+    for i in _cited_ids(f):
+        r = facts.get(i)
+        m = FLOW_VALUE.search(str((r or {}).get("value") or ""))
+        if m:
+            try:
+                flows.append((i, float(m.group(1).replace(",", "")), float(m.group(2).replace(",", ""))))
+            except ValueError:
+                pass
+    if not flows:
+        return []
+    for text in _texts(f):
+        nums = _nums(text)
+        for fid, inn, out in flows:
+            if inn != out and inn in nums and out not in nums and SPEND_WORDS.search(text) \
+                    and not re.search(r"(?i)\b(income|inflows?|credits?|received|deposits?|salary|money in|came in|coming in)\b", text):
+                return [P(21, f"'{text.strip()[:80]}' uses {inn:g} from {fid} as spending, but in {fid} {inn:g} is the "
+                              f"money that came in; the money that went out is {out:g}. Read the 'in' and 'out' parts "
+                              "of the line the right way round")]
+            if inn != out and out in nums and inn not in nums and re.search(r"(?i)\b(income|salary|earn\w*|inflows?)\b", text) \
+                    and not SPEND_WORDS.search(text):
+                return [P(21, f"'{text.strip()[:80]}' uses {out:g} from {fid} as income, but in {fid} {out:g} is the "
+                              f"money that went out; the money that came in is {inn:g}")]
+    return []
+
+
+# ---- check 22: money that is only the gap between two stocks
+STOCK_LABEL = re.compile(r"(?i)\b(outstanding|balance|principal|sanction\w*|limit|loan amount|overdue|amount due|total due|"
+                         r"liabilit\w*|exposure)\b")
+
+
+def c22_owed_money(ctx, f, cache):
+    """Check 22: money worked out only by adding or subtracting balances, limits or sanctioned amounts is an amount owed,
+    not something saved, recovered or avoided."""
+    money = f.get("money_at_stake") or {}
+    formula = str(f.get("money_formula") or money.get("formula") or "")
+    if not formula or re.search(r"[*/]|\(|calc:|emi|interest_total|min|max", formula):
+        return []
+    ids = FORMULA_IDS.findall(formula)
+    if len(ids) < 2 or any(i.startswith("r_") for i in ids):
+        return []
+    facts, _ = _dossier_facts(ctx)
+    labels = []
+    for i in ids:
+        r = facts.get(i) or (cache(i).get("record") or {})
+        labels.append(f"{r.get('field') or ''} {r.get('item') or ''} {r.get('name') or ''}")
+    if all(STOCK_LABEL.search(l) for l in labels):
+        return [P(22, f"money '{formula[:60]}' is only a difference or sum of balances, limits or sanctioned amounts: that "
+                      "is an amount owed, not a saving or a cost avoided. Price what it costs (rate x amount x period, "
+                      "a fee x count) or what the move saves, or drop the money")]
+    return []
+
+
+# ---- check 23: a deadline that has already passed, said as if it were ahead
+ISO_ANY = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")
+DEADLINE_WORD = re.compile(r"(?i)\b(due|renew\w*|by|before|until|deadline|expires?|last date|file by|pay by)\b")
+LAPSED_WORD = re.compile(r"(?i)\b(lapsed|expired|overdue|missed|was due|were due|past due|already|renewed|has passed|"
+                         r"ago|was paid|were paid|as of|on or before)\b")
+
+
+def c23_past_deadline(ctx, f):
+    """Check 23: a due, renewal or by-date earlier than the data cut-off, written as still ahead."""
+    cut = str(ctx.run.data_cutoff or "")[:10]
+    if not cut:
+        return []
+    for text in _texts(f):
+        if not DEADLINE_WORD.search(text) or LAPSED_WORD.search(text):
+            continue
+        for m in ISO_ANY.finditer(text):
+            if m.group(1) < cut:
+                return [P(23, f"'{text.strip()[:80]}' gives {m.group(1)} as a date still ahead, but the data runs to {cut}. "
+                              "Say it lapsed or was missed and what to do now, or find the newer renewal or payment with "
+                              "t1_search and use that date")]
+    return []

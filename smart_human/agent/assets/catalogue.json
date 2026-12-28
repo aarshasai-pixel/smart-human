@@ -1,5 +1,5 @@
 {
- "_note": "Catalogue v1 (2026-12-11): starter entries plus patterns from the Opus-baseline reviews of 7 profiles. Keep ids stable; evals and the funnel trace key on them.",
+ "_note": "Catalogue v1 (2026-12-11): starter entries plus patterns from the Opus-baseline reviews of 7 profiles. Keep ids stable; evals and the funnel trace key on them. Added 2026-12-28: eight general classes (service dues, restricted accounts, exposed credentials, repeating debits, vehicle papers, refused cover, stuck money, device fees) after a 14-user comparison.",
  "entries": [
   {
    "id": "nbfc_rate_refinance",
@@ -470,6 +470,86 @@
    "action": "Move to a long-validity or family plan, drop unused lines or add-ons, stop the stopped service's mandate.",
    "kill_if": "Only one small recharge is seen.",
    "ask_first": "Are all these numbers or connections still in use?"
+  },
+  {
+   "id": "essential_service_dues",
+   "lens": "spending_and_fees",
+   "look_for": "A utility, gas, water, broadband or phone bill that is unpaid, or that rose sharply against the person's own earlier bills, or a disconnection, cut-off or reconnection notice.",
+   "evidence": "bill and reminder messages, due dates, amounts month on month",
+   "money": "Illustrative: the reconnection or late charge named in the notice, or the bill rise times the months left in the window.",
+   "action": "Pay through the provider's official channel by the date shown, check the meter or reading behind a sudden rise, and switch on auto-pay.",
+   "kill_if": "The bill is paid and no later notice shows it unpaid.",
+   "ask_first": "Is the supply still on and the bill still open?"
+  },
+  {
+   "id": "account_restricted_or_dormant",
+   "lens": "data_and_identity",
+   "look_for": "A bank, wallet, investment or exchange account that is blocked, frozen, debit-freezed, dormant or inactive, has a KYC update pending, or has withdrawals stopped; money or an EMI still linked to it.",
+   "evidence": "bank or platform notices, KYC reminders, linked mandates",
+   "money": "Not priceable unless a failed-payment charge is already seen: use that charge times the months it repeats.",
+   "action": "Find what is linked to the account and move it first, then complete the KYC or the unfreeze steps, or close the account if unused.",
+   "kill_if": "A later message shows the account working again.",
+   "ask_first": "Is anything still linked to this account?"
+  },
+  {
+   "id": "credentials_or_phishing_exposed",
+   "lens": "payments_risk",
+   "look_for": "A password, login, OTP, card detail or net-banking detail sent in plain text by SMS or email, a login sent from an address the person does not recognise, or payment links in a lender's name that ask for different amounts.",
+   "evidence": "SMS and email text with the sender and the date",
+   "money": "Not priceable: the risk is a loss to fraud or a wrong payment.",
+   "action": "Change the password at once, do not reply or click, and confirm any dues only in the lender's own app.",
+   "kill_if": "The message is from the provider's own verified sender and carries no secret.",
+   "ask_first": "Did you ask for this message or this link?"
+  },
+  {
+   "id": "same_debit_repeating",
+   "lens": "spending_and_fees",
+   "look_for": "The same amount going to the same payee three or more times (a daily, weekly or monthly debit), or an auto-payment set up for a service the person may not know about, including debits to an unfamiliar company.",
+   "evidence": "debit messages with payee, amount and dates; count the repeats",
+   "money": "Amount times the repeats in the window, then annualised by the window length.",
+   "action": "Identify the payee, decide if it is wanted, and pause or cancel it in the app or with the bank.",
+   "kill_if": "The payee is a loan, rent or other known obligation.",
+   "ask_first": "Do you recognise this payee and want to keep paying it?"
+  },
+  {
+   "id": "vehicle_papers_and_toll_tag",
+   "lens": "protection",
+   "look_for": "A vehicle's insurance, pollution certificate, fitness or licence nearing or past its end date, a toll tag that is low, negative or blocked, or a traffic challan sent to court.",
+   "evidence": "insurer, tag and traffic notices with dates",
+   "money": "Illustrative: the fine or the higher toll rate named in the notice.",
+   "action": "Renew or pay before the date shown, top up the tag, and settle or contest the challan on the official portal.",
+   "kill_if": "A later renewal, top-up or payment shows it was done.",
+   "ask_first": "Is the vehicle still in use and the paper still current?"
+  },
+  {
+   "id": "cover_payment_refused_or_lapsed",
+   "lens": "protection",
+   "look_for": "An insurance premium (health, crop, life, accident, vehicle) that failed, was refused or was not paid by the end of its grace period, so the cover may have ended, or a policy closed or surrendered that the person may not have asked for.",
+   "evidence": "insurer messages, failed-payment notices, closure or surrender confirmations",
+   "money": "Illustrative: the premium that would restore the cover, against an uncovered loss.",
+   "action": "Ask the insurer whether the policy is in force and how to restore it, and check who asked for any closure.",
+   "kill_if": "A later message shows the policy renewed or in force.",
+   "ask_first": "Is this cover still wanted, and is it in force?"
+  },
+  {
+   "id": "money_held_or_stuck",
+   "lens": "cash_and_savings",
+   "look_for": "Money the person cannot use: a balance held by a bank or lender to recover dues, a lien, a withdrawal blocked on an investment or exchange account, or a refund that has not arrived.",
+   "evidence": "bank, lender and platform messages with the held or blocked amount",
+   "money": "The held or blocked amount itself, as an amount to recover.",
+   "action": "Ask the holder for a list of the charges, check each one, and finish whatever step (KYC, dues) releases the money.",
+   "kill_if": "A later message shows the money released.",
+   "ask_first": "Do you know why the money is held?"
+  },
+  {
+   "id": "business_device_or_service_fees",
+   "lens": "spending_and_fees",
+   "look_for": "A rental, subscription or fee charged for a merchant device, payment speaker, POS or business service, possibly for units that are not in use.",
+   "evidence": "approval or billing messages for the device or service, with units and monthly fee",
+   "money": "Monthly fee times unused units times the months left in the window.",
+   "action": "Check which units are active, return or cancel the ones not used.",
+   "kill_if": "Every unit is in use.",
+   "ask_first": "How many of these units do you use?"
   }
  ]
 }

@@ -60,7 +60,7 @@ thinking = "medium"
 model = ""
 tools = ["dossier_facts", "dossier_timeline", "dossier_ledger", "dossier_calc", "dossier_reference",
          "t1_search", "t1_get", "t1_timeline", "get_finding", "list_findings", "t4_lookup",
-         "t6_propose_finding", "record_coverage", "cards_submit"]
+         "cards_submit"]
 done_tool = "cards_submit"
 
 [t4_lookup]

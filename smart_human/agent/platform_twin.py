@@ -12,7 +12,9 @@ import json
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 
 from smart_human.agent.core.numbers import extract as extract_numbers
@@ -36,6 +38,7 @@ STANDALONE_GUIDANCE = (
 )
 AMOUNTISH = re.compile(r"(?:₹|\brs\.?|\binr\b|%)", re.I)
 DATEISH = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
+_CURRENT = threading.local()   # the request a thread is working on, so every log row names it
 
 
 def _now():
@@ -99,10 +102,18 @@ def expand_param_keys(params):
     return out
 
 
+def step_output(results, sid):
+    """A step's output as the platform passes it on: a TOOL step's result, an AGENT step's final reply text."""
+    out = results.get(sid)
+    if isinstance(out, dict) and "outcome" in out and "text" in out:
+        return out.get("text")
+    return out
+
+
 def resolve_step_params(step, inputs, results):
     filled = {}
     for name, value in (step.get("params") or {}).items():
-        filled[name] = fill_param_refs(value, inputs, lambda sid: results.get(sid)) if isinstance(value, str) else value
+        filled[name] = fill_param_refs(value, inputs, lambda sid: step_output(results, sid)) if isinstance(value, str) else value
     return expand_param_keys(filled)
 
 
@@ -129,15 +140,20 @@ class TwinLog:
         self.path = os.path.join(folder, "twin_log.jsonl")
         self.cost = 0.0
         self.tokens = 0
+        self._lock = threading.Lock()
 
     def event(self, **row):
         row = dict(at=_now(), **row)
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
-        if row.get("cost"):
-            self.cost += float(row["cost"])
-        if row.get("tokens"):
-            self.tokens += int(row["tokens"])
+        req = getattr(_CURRENT, "request", None)
+        if req and "request" not in row:
+            row["request"] = req
+        with self._lock:
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+            if row.get("cost"):
+                self.cost += float(row["cost"])
+            if row.get("tokens"):
+                self.tokens += int(row["tokens"])
         if self.cost > 12:
             raise RuntimeError(f"twin cost cap: ${self.cost:.2f} exceeds $12")
 
@@ -189,7 +205,8 @@ def run_agent_step(ctx, agent, tool_ids, user_blocks, limits, log, step_id, role
         tokens += used
         cost += r.cost or 0.0
         log.event(kind="model", step=step_id, role=role, tokens=used, cost=r.cost or 0.0, duration=round(time.time() - t1, 3),
-                  calls=[c.get("name") for c in (r.calls or [])])
+                  calls=[c.get("name") for c in (r.calls or [])], finish=(r.usage or {}).get("finish") or "",
+                  empty=not (r.text or "").strip() and not r.calls)
         msgs.append(dict(role="model", text=r.text, calls=r.calls, raw=r.raw))
         if r.text:
             text = r.text
@@ -209,8 +226,10 @@ def run_agent_step(ctx, agent, tool_ids, user_blocks, limits, log, step_id, role
             out = ctx.tools.call(ctx, name, flat, role=role, allowed=tool_ids)
             calls_used += 1
             tool_results.append(out)
+            problems = (out.get("problems") or []) if isinstance(out, dict) else []
             log.event(kind="tool", step=step_id, role=role, tool=name, duration=round(time.time() - t2, 3),
-                      error=(out.get("error") if isinstance(out, dict) else None))
+                      error=(out.get("error") if isinstance(out, dict) else None),
+                      **({"problem_codes": [str(p).split(":")[0][:40] for p in problems[:8]]} if problems else {}))
             results.append(dict(id=c.get("id"), name=name, result=out if isinstance(out, dict) else dict(result=out)))
             if name in done_tools and isinstance(out, dict) and not out.get("error") and out.get("status") != "rejected":
                 submitted = dict(flat)
@@ -231,13 +250,14 @@ def _agent_user_message(intent, step, inputs, results, depends):
 
 
 class Twin:
-    def __init__(self, svc, log, seed_rows):
+    def __init__(self, svc, log, seed_rows, parallel=1):
         self.svc = svc
         self.log = log
         self.tools = {row["toolId"]: row for entity, _, row in seed_rows if entity == "tools"}
         self.agents = {row["agentId"]: row for entity, _, row in seed_rows if entity == "agents"}
         self.intents = {row["intentId"]: row for entity, _, row in seed_rows if entity == "intents"}
         self.pending = []
+        self.parallel = max(1, int(parallel or 1))
 
     def call_tool(self, user, tool_id, args, idem):
         from smart_human.agent.service import dispatch
@@ -258,56 +278,82 @@ class Twin:
         return out
 
     def run_intent(self, user, intent_id, inputs):
+        """Steps whose dependencies are done run at the same time, as the platform's plan executor runs them."""
         intent = self.intents[intent_id]
-        results = {}
-        steps_out = []
-        for step in intent["planSteps"]:
-            deps = step.get("dependsOn") or []
-            if any(results.get(d) is None and not step.get("optional") for d in deps):
-                steps_out.append(dict(id=step["id"], state="CANCELLED"))
-                continue
-            params = resolve_step_params(step, inputs, results)
-            self.log.event(kind="step_start", intent=intent_id, step=step["id"], type=step["type"], target=step["target"])
-            if step["type"] == "TOOL":
-                item = (inputs.get("finding_id") or inputs.get("card_id") or inputs.get("batch")
-                        or inputs.get("story") or "")
-                extra = inputs.get("pass") or inputs.get("round") or ""
-                out = self.call_tool(user, step["target"], params,
-                                     f"{intent_id}:{step['id']}:{inputs.get('context_id')}:{item}:{extra}")
-                results[step["id"]] = out
-                steps_out.append(dict(id=step["id"], type="TOOL", target=step["target"], result=out))
-                if step["target"] == "insight_investigate_start" and not (isinstance(out, dict) and out.get("error")):
-                    self._run_worker(user, inputs.get("context_id"))
+        results, outs = {}, {}
+        remaining = list(intent["planSteps"])
+        done = set()
+        request = getattr(_CURRENT, "request", None)
+        while remaining:
+            ready = [s for s in remaining if all(d in done for d in s.get("dependsOn") or [])]
+            if not ready:
+                for s in remaining:
+                    outs[s["id"]] = dict(id=s["id"], state="CANCELLED")
+                break
+            if len(ready) == 1 or self.parallel == 1:
+                for s in ready:
+                    outs[s["id"]] = self._run_step(user, intent, s, inputs, results, request)
             else:
-                agent = self.agents[step["target"]]
-                ctx = self.svc.context(user, inputs.get("context_id"))
-                target = step["target"]
-                if target == "card_investigator":
-                    role = "card"
-                elif target == "finding_support":
-                    role = "finding_support"
-                elif str(target).startswith("cards_"):
-                    role = "cards_stage"
-                elif "auditor" in target:
-                    role = "auditor"
-                elif "writer" in target:
-                    role = "writer"
-                else:
-                    role = "investigator"
-                policy = dict(step.get("policy") or {})
-                if role == "auditor":
-                    policy.setdefault("maxToolCalls", 40)
-                    policy.setdefault("maxTurns", 40)
-                    policy.setdefault("tokenBudget", 400000)
-                    policy.setdefault("stepTimeoutMs", 180000)
-                user_text = _agent_user_message(intent, step, inputs, results, deps)
-                out = run_agent_step(ctx, agent, agent.get("toolIds") or [], user_text, policy, self.log, step["id"], role)
-                results[step["id"]] = out
-                steps_out.append(dict(id=step["id"], type="AGENT", target=step["target"],
-                                      outcome=out.get("outcome"), tool_calls=out.get("tool_calls"), tokens=out.get("tokens"),
-                                      cost=out.get("cost")))
-            self.log.event(kind="step_end", intent=intent_id, step=step["id"])
+                with ThreadPoolExecutor(min(len(ready), self.parallel)) as ex:
+                    for s, out in zip(ready, ex.map(lambda st: self._run_step(user, intent, st, inputs, results, request), ready)):
+                        outs[s["id"]] = out
+            for s in ready:
+                done.add(s["id"])
+                remaining.remove(s)
+        steps_out = [outs[s["id"]] for s in intent["planSteps"] if s["id"] in outs]
         return dict(intent=intent_id, steps=steps_out, results=results)
+
+    def _run_step(self, user, intent, step, inputs, results, request=None):
+        _CURRENT.request = request
+        intent_id = intent["intentId"]
+        deps = step.get("dependsOn") or []
+        if any(results.get(d) is None and not step.get("optional") for d in deps):
+            return dict(id=step["id"], state="CANCELLED")
+        params = resolve_step_params(step, inputs, results)
+        self.log.event(kind="step_start", intent=intent_id, step=step["id"], type=step["type"], target=step["target"])
+        if step["type"] == "TOOL":
+            item = (inputs.get("finding_id") or inputs.get("card_id") or inputs.get("batch")
+                    or inputs.get("story") or "")
+            extra = inputs.get("pass") or inputs.get("round") or ""
+            out = self.call_tool(user, step["target"], params,
+                                 f"{intent_id}:{step['id']}:{inputs.get('context_id')}:{item}:{extra}")
+            results[step["id"]] = out
+            row = dict(id=step["id"], type="TOOL", target=step["target"], result=out)
+            if step["target"] == "insight_investigate_start" and not (isinstance(out, dict) and out.get("error")):
+                self._run_worker(user, inputs.get("context_id"))
+        else:
+            agent = self.agents[step["target"]]
+            ctx = self.svc.context(user, inputs.get("context_id"))
+            target = step["target"]
+            if target == "card_investigator":
+                role = "card"
+            elif target == "finding_support":
+                role = "finding_support"
+            elif str(target).startswith("cards_"):
+                role = "cards_stage"
+            elif "auditor" in target:
+                role = "auditor"
+            elif "writer" in target:
+                role = "writer"
+            else:
+                role = "investigator"
+            policy = dict(step.get("policy") or {})
+            if role == "auditor":
+                policy.setdefault("maxToolCalls", 40)
+                policy.setdefault("maxTurns", 40)
+                policy.setdefault("tokenBudget", 400000)
+                policy.setdefault("stepTimeoutMs", 180000)
+            user_text = _agent_user_message(intent, step, inputs, results, deps)
+            out = run_agent_step(ctx, agent, agent.get("toolIds") or [], user_text, policy, self.log, step["id"], role)
+            results[step["id"]] = out
+            row = dict(id=step["id"], type="AGENT", target=step["target"],
+                       outcome=out.get("outcome"), tool_calls=out.get("tool_calls"), tokens=out.get("tokens"),
+                       cost=out.get("cost"))
+            self.log.event(kind="agent_end", intent=intent_id, step=step["id"], outcome=out.get("outcome"),
+                           turns=out.get("turns"), tool_calls=out.get("tool_calls"), tokens=out.get("tokens"),
+                           cost=out.get("cost"), submitted=bool(out.get("submitted")), reason=out.get("reason"))
+        self.log.event(kind="step_end", intent=intent_id, step=step["id"])
+        return row
 
     def _run_worker(self, user, context_id):
         from smart_human.api.agent_worker import run_investigate
@@ -330,19 +376,36 @@ class Twin:
             queued[:] = [b for b in (self.svc.cfg.extra.get("review_requests") or []) if b.get("requestId") not in seen]
 
     def drain(self, user):
+        """Run every queued request, up to `parallel` at once, as platform workers pick requests off the queue.
+        Requests queued while others run are picked up as they arrive."""
         queued = self.svc.cfg.extra.setdefault("review_requests", [])
-        seen = set()
-        while queued:
-            body = queued.pop(0)
-            key = body.get("requestId")
-            if key in seen:
-                continue
-            seen.add(key)
-            intent = body.get("intentId")
-            inputs = body.get("inputs") or {}
-            self.log.event(kind="intent", intent=intent, request_id=key)
-            self.run_intent(user, intent, inputs)
-            queued[:] = [b for b in (self.svc.cfg.extra.get("review_requests") or []) if b.get("requestId") not in seen]
+        seen, idx, futures = set(), 0, set()
+        with ThreadPoolExecutor(self.parallel) as ex:
+            while True:
+                while idx < len(queued):
+                    body = queued[idx]
+                    idx += 1
+                    key = body.get("requestId")
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    self.log.event(kind="intent", intent=body.get("intentId"), request_id=key, request=key)
+                    futures.add(ex.submit(self._run_request, user, body.get("intentId"), body.get("inputs") or {}, key))
+                if not futures:
+                    break
+                finished, futures = wait(futures, timeout=5, return_when=FIRST_COMPLETED)
+                for f in finished:
+                    f.result()
+
+    def _run_request(self, user, intent, inputs, key):
+        _CURRENT.request = key
+        try:
+            return self.run_intent(user, intent, inputs)
+        except Exception as exc:  # noqa: BLE001  a failed request fails alone, as on the platform
+            self.log.event(kind="request_error", intent=intent, request=key, error=f"{type(exc).__name__}: {exc}"[:300])
+            return None
+        finally:
+            _CURRENT.request = None
 
 
 def _safe_trace_row(e):
@@ -428,7 +491,7 @@ def summarise(ctx):
     )
 
 
-def run_twin(user, source, cfg, out_dir, llm=None, write_messages=True):
+def run_twin(user, source, cfg, out_dir, llm=None, write_messages=True, parallel=None):
     from smart_human.agent.llm import open_provider
     from smart_human.agent.service.contexts import Service
     from smart_human.agent.trigger import build_context
@@ -445,7 +508,10 @@ def run_twin(user, source, cfg, out_dir, llm=None, write_messages=True):
         return dict(ok=False, built=built)
     svc = Service(cfg, allowed_users={user}, llm=provider)
     rows, skipped = seed_plan(cfg.model or "gemini-3.1-flash-lite", None)
-    twin = Twin(svc, log, rows)
+    if parallel is None:
+        from smart_human.agent.core.assets import Assets
+        parallel = int(Assets().json("investigator_cards_v1.json").get("card_window") or 8)
+    twin = Twin(svc, log, rows, parallel=parallel)
     cid = built["context_id"]
     mode = (cfg.extra or {}).get("investigator_mode") or "sessions"
     start = "insight_cards_run" if mode == "platform_cards" else "insight_user_run"
@@ -481,6 +547,8 @@ def main(argv=None):
     ap.add_argument("--shared")
     ap.add_argument("--memory")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--parallel", type=int, default=None,
+                    help="requests and ready steps run at once (default: card_window from the asset; 1 = one at a time)")
     ap.add_argument("--investigator-mode", choices=("sessions", "single", "cards", "platform_cards"),
                     help="sessions (default), single, cards, or platform_cards")
     a = ap.parse_args(argv)
@@ -501,7 +569,7 @@ def main(argv=None):
     if a.investigator_mode:
         cfg.extra = dict(cfg.extra or {})
         cfg.extra["investigator_mode"] = a.investigator_mode
-    out = run_twin(a.user, a.source, cfg, a.out, write_messages=not a.no_write)
+    out = run_twin(a.user, a.source, cfg, a.out, write_messages=not a.no_write, parallel=a.parallel)
     print(json.dumps(out.get("summary") or out, indent=1, default=str))
     return 0 if out.get("ok") else 1
 

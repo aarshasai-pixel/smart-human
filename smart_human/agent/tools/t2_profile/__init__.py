@@ -38,11 +38,18 @@ def section(ctx, args):
 
 
 def fact(ctx, args):
-    r = _reader(ctx)
     want = list(args.get("fact_ids") or [])
     if len(want) > 50:
         raise ToolError("too_many", "profile_fact takes up to 50 ids")
-    facts, missing = [], []
+    # Dossier ids (f####, d###, r_*, w###) are read from the dossier, so a model that reaches for t2_fact with a
+    # dossier id gets the fact, not page_only.
+    from smart_human.agent.tools.t7_dossier import is_dossier_id, lookup_rows
+    dossier_ids = [i for i in want if is_dossier_id(i)]
+    want = [i for i in want if not is_dossier_id(i)]
+    facts, missing = lookup_rows(ctx, dossier_ids, limit=50) if dossier_ids else ([], [])
+    if not want:
+        return dict(facts=facts, not_found=missing)
+    r = _reader(ctx)
     for fid in want:
         try:
             facts.append(r.fact(fid))

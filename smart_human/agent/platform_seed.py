@@ -113,8 +113,8 @@ def templates():
     ]
 
 
-SUBMIT_LINE = ("Submit that object as `result` through `cards_submit` with the stage and part from the loaded input. "
-               "Do not answer in prose.")
+SUBMIT_LINE = ("Submit that object as `result` through `cards_submit`, written as one JSON string that starts with {, "
+               "with the stage and part from the loaded input. Do not answer in prose.")
 SUBMITTED_LINE = ("After cards_submit answers ok, finish with the single word Submitted. "
                   "Write no numbers, dates or advice in that final text.")
 COMMON_RETURN = "Return one JSON object only, exactly in the shape asked for."
@@ -129,14 +129,18 @@ CARD_TOOL_MAP = (
     ("avoided (calc)", "avoided (dossier_calc)"),
     ("records with calc", "records with dossier_calc"),
     ("from facts, calc or a public value", "from dossier_facts, dossier_calc or a public value"),
+    ("over ids with the calc tool", "over ids with dossier_calc"),
+    ("the timeline shows", "dossier_timeline shows"),
+    ("the account's timeline and", "dossier_timeline of the account and"),
     ("- facts {", "- dossier_facts {"),
     ("- timeline {", "- dossier_timeline {"),
     ("- ledger {", "- dossier_ledger {"),
     ("- calc {", "- dossier_calc {"),
     ("- reference {", "- dossier_reference {"),
-    ("- t6_propose_finding: the only way a finding is stored; a rejected card comes back with the problem list",
-     "- t6_propose_finding: store the finding; a rejection lists the problems to fix in this same step\n"
-     "- cards_submit: hand in the final card answer after t6 accepts, or after answer no"),
+    ("- your final answer: code checks a yes or uncertain candidate and stores it as the finding; a rejected card "
+     "comes back with the problem list",
+     "- cards_submit: hand in the final card answer; code checks a yes or uncertain candidate and stores it as the "
+     "finding, or records why for a no; t6_rejected lists the problems to fix before you submit again"),
 )
 CARD_PROTOCOL = (
     "Each turn return either\n"
@@ -151,13 +155,11 @@ CARD_PROTOCOL = (
 )
 CARD_PLATFORM_PROTOCOL = (
     "Call tools with native function calling, using the names listed above. You may call several tools in one turn.\n"
-    "When the answer is yes or uncertain, first call t6_propose_finding with the candidate in the standard finding "
-    "shape (area, subject, person, depth, title, claims with support ids, produced_by). If it is rejected, fix the "
-    "listed problems and call t6_propose_finding again. Put the accepted finding_id on the final object.\n"
-    "When the investigation is done, submit this object as result through cards_submit "
-    "(stage and part come from the loaded input):\n"
+    "cards_submit is the only way to finish a card. When the investigation is done, submit this object as result "
+    "through cards_submit, written as one JSON string, with the part shown in your loaded input (the card id). "
+    "For yes or uncertain, code checks the candidate and stores it as the finding; if the answer is t6_rejected, "
+    "fix the listed problems and submit again. Keep at least 2 tool calls for cards_submit:\n"
     '{"reasoning": "...", "answer": "yes|no|uncertain", "confidence": "high|medium|low",\n'
-    ' "finding_id": "the id t6_propose_finding returned, or null when answer is no",\n'
     ' "own_questions": [{"type": "money|protection", "q": "your question", "answer": "what the tools showed, with ids"}],\n'
     ' "candidate": {candidate insight (shape above) when the answer is yes or uncertain, else null},\n'
     ' "question": "the one missing piece only the person can give, or null", '
@@ -205,9 +207,11 @@ def tools(spec):
 
 def agents(assets, model):
     """-> (rows, skipped): an agent whose prompt is a placeholder is skipped."""
-    def agent(aid, instructions, tool_ids, thinking):
+    audit_cap = int((assets.json("investigator_cards_v1.json").get("platform_max_output_tokens") or {}).get("audit") or 0) or None
+
+    def agent(aid, instructions, tool_ids, thinking, cap=None):
         return dict(agentId=aid, instructions=instructions, modelId=model, toolIds=tool_ids, webSearch=False, thinking=thinking,
-                    maxOutputTokens=None)
+                    maxOutputTokens=cap)
     rows, skipped = [agent("profile_explainer", PROFILE_EXPLAINER, PROFILE_TOOLS, None)], []
     roles = assets.json("roles.toml")
     for aid, role, suffix, tool_ids, thinking in (
@@ -218,7 +222,8 @@ def agents(assets, model):
         if assets.prompt_is_placeholder(role):
             skipped.append(dict(entity="agents", id=aid, why=f"prompts/{role}.md is a placeholder"))
             continue
-        rows.append(agent(aid, assets.prompt(role)[0].strip() + suffix, tool_ids, thinking))
+        rows.append(agent(aid, assets.prompt(role)[0].strip() + suffix, tool_ids, thinking,
+                          audit_cap if role == "auditor" else None))
     cards_rows, cards_skipped = cards_agents(assets, model)
     return rows + cards_rows, skipped + cards_skipped
 
@@ -334,6 +339,37 @@ def _cards_policy(kind, lim):
     return dict(maxTurns=turns, maxToolCalls=calls, tokenBudget=int(budget), stepTimeoutMs=timeout)
 
 
+STAGE_OF_AGENT = dict(cards_understand="understand", cards_sweep="sweep", cards_explore="explore",
+                      cards_specialist="specialist", card_investigator="card", cards_gap="gap",
+                      finding_support="support", cards_group="group", cards_repeats="repeats",
+                      cards_consolidate="consolidate", cards_prioritize="prioritize")
+
+
+def with_reply_handins(steps):
+    """After every cards stage agent, a TOOL step hands the agent's final reply to cards_submit; it stores the
+    answer only when the agent did not call cards_submit itself (a model that answers in text instead of calling
+    the tool no longer stalls the chain). Steps that followed the agent also wait for its hand-in."""
+    out, handin = [], {}
+    for s in steps:
+        out.append(s)
+        stage = STAGE_OF_AGENT.get(s["target"]) if s["type"] == "AGENT" else None
+        if not stage:
+            continue
+        hid = f"{s['id']}h"
+        params = dict(ctx_param(), **{"body.stage": stage, "body.result": "{steps.%s.output}" % s["id"],
+                                      "body.from_reply": "true"})
+        if s["params"].get("part"):
+            params["body.part"] = s["params"]["part"]
+        out.append(step(hid, "TOOL", "cards_submit", [s["id"]], optional=True, **params))
+        handin[s["id"]] = hid
+    for s in out:
+        if s["type"] == "TOOL" and s["target"] == "cards_submit" and s["id"].endswith("h"):
+            continue
+        extra = [handin[d] for d in s["dependsOn"] if d in handin and handin[d] not in s["dependsOn"]]
+        s["dependsOn"] = s["dependsOn"] + extra
+    return out
+
+
 def cards_intents(assets=None):
     from smart_human.agent.core.assets import Assets
     assets = assets or Assets()
@@ -363,14 +399,14 @@ def cards_intents(assets=None):
         inn, ag = f"sw{i + 1}i", f"sw{i + 1}a"
         run.append(step(inn, "TOOL", "cards_input", ["s4"], optional=False, **ctx_param(),
                         **{"body.stage": "sweep", "body.part": part}))
-        run.append(step(ag, "AGENT", "cards_sweep", [inn], optional=False,
+        run.append(step(ag, "AGENT", "cards_sweep", [inn], optional=False, stage="sweep", part=part,
                         policy=_cards_policy("sweep", lim), **{"body._step": "cards_sweep"}))
         sweep_agents.append(ag)
     for i, lens in enumerate(lenses):
         inn, ag = f"ln{i + 1}i", f"ln{i + 1}a"
         run.append(step(inn, "TOOL", "cards_input", ["s4"], optional=False, **ctx_param(),
                         **{"body.stage": "explore", "body.part": lens["id"]}))
-        run.append(step(ag, "AGENT", "cards_explore", [inn], optional=False,
+        run.append(step(ag, "AGENT", "cards_explore", [inn], optional=False, stage="explore", part=lens["id"],
                         policy=_cards_policy("stage", lim), **{"body._step": "cards_explore"}))
         explore_agents.append(ag)
     spec_deps = sweep_agents + explore_agents or ["s4"]
@@ -379,7 +415,7 @@ def cards_intents(assets=None):
         inn, ag = f"sp{i + 1}i", f"sp{i + 1}a"
         run.append(step(inn, "TOOL", "cards_input", spec_deps, optional=False, **ctx_param(),
                         **{"body.stage": "specialist", "body.part": gid}))
-        run.append(step(ag, "AGENT", "cards_specialist", [inn], optional=False,
+        run.append(step(ag, "AGENT", "cards_specialist", [inn], optional=False, stage="specialist", part=gid,
                         policy=_cards_policy("specialist", lim), **{"body._step": "cards_specialist"}))
         spec_agents.append(ag)
     run.append(step("s_build", "TOOL", "insight_cards_build", spec_agents or spec_deps, optional=False, **ctx_param(),
@@ -395,18 +431,18 @@ def cards_intents(assets=None):
 
     card = [step("s1", "TOOL", "cards_input", optional=False, **ctx_param(),
                  **{"body.stage": "card", "body.part": "{inputs.card_id}"}),
-            step("s2", "AGENT", "card_investigator", ["s1"], optional=True,
+            step("s2", "AGENT", "card_investigator", ["s1"], optional=True, stage="card", part="{inputs.card_id}",
                  policy=_cards_policy("card", lim), **{"body._step": "card_investigator"}),
             step("s3", "TOOL", "insight_settle", ["s1", "s2"], optional=False, **ctx_param(),
                  **{"body.stage": "card", "body.item": "{inputs.card_id}"})]
     gap = [step("s1", "TOOL", "cards_input", optional=False, **ctx_param(), **{"body.stage": "gap"}),
-           step("s2", "AGENT", "cards_gap", ["s1"], optional=False,
+           step("s2", "AGENT", "cards_gap", ["s1"], optional=True,
                 policy=_cards_policy("stage", lim), **{"body._step": "cards_gap"}),
            step("s3", "TOOL", "insight_cards_build", ["s1", "s2"], optional=False, **ctx_param(),
                 **{"body.round": "gap"})]
     support = [step("s1", "TOOL", "cards_input", optional=False, **ctx_param(),
                     **{"body.stage": "support", "body.part": "{inputs.batch}"}),
-               step("s2", "AGENT", "finding_support", ["s1"], optional=True,
+               step("s2", "AGENT", "finding_support", ["s1"], optional=True, stage="support", part="{inputs.batch}",
                     policy=_cards_policy("support", lim), **{"body._step": "finding_support"}),
                step("s3", "TOOL", "insight_settle", ["s1", "s2"], optional=False, **ctx_param(),
                     **{"body.stage": "support", "body.item": "{inputs.batch}"})]
@@ -422,7 +458,8 @@ def cards_intents(assets=None):
                     **{"body.pass": "repeats"})]
     consolidate = [step("s1", "TOOL", "cards_input", optional=False, **ctx_param(),
                         **{"body.stage": "consolidate", "body.part": "{inputs.story}"}),
-                   step("s2", "AGENT", "cards_consolidate", ["s1"], optional=True,
+                   step("s2", "AGENT", "cards_consolidate", ["s1"], optional=True, stage="consolidate",
+                        part="{inputs.story}",
                         policy=_cards_policy("stage", lim), **{"body._step": "cards_consolidate"}),
                    step("s3", "TOOL", "insight_consolidate_check", ["s1", "s2"], optional=False, **ctx_param(),
                         **{"body.story": "{inputs.story}"}),
@@ -434,6 +471,8 @@ def cards_intents(assets=None):
                        policy=_cards_policy("prioritize", lim), **{"body._step": "cards_prioritize"}),
                   step("s4", "TOOL", "insight_order", ["s2", "s3"], optional=False, **ctx_param()),
                   step("s5", "TOOL", "insight_audit_queue", ["s4"], optional=False, **ctx_param())]
+    run, card, gap, support, group, repeats, consolidate, prioritize = (
+        with_reply_handins(p) for p in (run, card, gap, support, group, repeats, consolidate, prioritize))
     return [
         intent("insight_cards_run", "Start a platform cards run: dossier, breadth, specialists, then queue cards",
                run, "insight_cards_queued"),

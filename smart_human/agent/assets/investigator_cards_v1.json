@@ -6,7 +6,7 @@
   "max_cards": 150,
   "card_max_turns": 8,
   "card_uncertain_turns": 2,
-  "card_tool_calls": 12,
+  "card_tool_calls": 16,
   "gap_rounds": 1,
   "repair_rounds": 1,
   "support_batch_size": 6,
@@ -29,11 +29,12 @@
     "prioritize": 0.2
   },
   "card_window": 8,
+  "lead_card_group": 3,
   "stage_deadline_seconds": 900,
   "specialist_groups": ["debt", "bureau", "income", "fees", "insurance", "bills", "legal", "savings", "lifestyle", "synthesis"],
-  "breadth_extra": {"section_sweep": false, "item_sweep": false},
+  "breadth_extra": {"pattern_probe": 36, "section_sweep": false, "item_sweep": false},
   "platform_token_budget": {"stage": 200000, "card": 700000, "support": 100000},
-  "platform_max_output_tokens": {"stage": 16000, "card": 8000, "support": 8000},
+  "platform_max_output_tokens": {"stage": 16000, "card": 24000, "support": 8000, "audit": 12000},
   "shapes": {
     "understand": {"required": ["summary"], "types": {"summary": "string"}},
     "sweep": {"required": ["items"], "types": {"items": "array"}},

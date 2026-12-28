@@ -104,7 +104,11 @@ def _remember_card_finding(ctx, finding_id):
 
 
 def propose(ctx, args):
-    phase = ctx.state.get("_session_phase")
+    # apply_card passes _phase "card" itself: ctx.state is shared by the requests running on one context, so the
+    # dispatch-set phase can belong to another request
+    args = dict(args or {})
+    explicit = args.pop("_phase", None)
+    phase = explicit or ctx.state.get("_session_phase")
     card_phase = phase == "card"
     if card_phase:
         phase = None  # card steps always run the full checks and store the finding
@@ -112,9 +116,11 @@ def propose(ctx, args):
     f = normalise({k: v for k, v in args.items() if k not in ("finding_id", "insight_key", "verification", "status")},
                   step=ctx.trace.step)
     lim = ctx.limits("investigator").get("max_proposals", 80)
-    n = ctx.state.get("_t6_calls", 0) + 1
+    n = ctx.state.get("_t6_calls", 0) + (0 if card_phase else 1)
     ctx.state["_t6_calls"] = n
-    if n > lim:
+    # a sessions investigator shares one budget for the run; in cards mode every card shares the run context, so a
+    # run-wide cap would refuse late cards: each card is held to two submits by cards_submit instead
+    if not card_phase and n > lim:
         return dict(status="rejected", problems=["limit_reached"], checks_failed=[],
                     findings=len(ctx.rows("findings.jsonl")))
     if phase in STORE_PHASES:
@@ -157,6 +163,11 @@ def propose(ctx, args):
         problems += C.c16_check_first(ctx, f)
         problems += C.c17_money_period(ctx, f, cache)
         problems += C.c18_account_attribution(ctx, f, cache)
+        problems += C.c19_handoff(ctx, f)
+        problems += C.c20_nothing_to_do(ctx, f)
+        problems += C.c21_direction(ctx, f, cache)
+        problems += C.c22_owed_money(ctx, f, cache)
+        problems += C.c23_past_deadline(ctx, f)
         if not problems:  # the support check costs an LLM call: only when everything exact has passed
             problems += C.c5_knowledge(ctx, f, cache)
     else:

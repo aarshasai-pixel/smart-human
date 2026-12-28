@@ -281,7 +281,33 @@ def get_finding(ctx, args):
     f = next((r for r in ctx.rows("findings.jsonl") if r.get("finding_id") == fid), None)
     if not f:
         raise ToolError("not_found", f"no finding {fid} in this run")
-    return f
+    return _with_cited_facts(ctx, f)
+
+
+def _with_cited_facts(ctx, f):
+    """The finding plus the dossier rows its claims and money formula cite, so a reader (auditor, writer) sees
+    every f####/d###/r_*/w### value without a lookup tool."""
+    import re
+    from smart_human.agent.tools.t7_dossier import is_dossier_id, lookup_rows
+    ids = [s for c in f.get("claims") or [] for s in c.get("support") or []]
+    formula = str((f.get("money_at_stake") or {}).get("formula") or "")
+    ids += re.findall(r"\b(?:f\d{3,}[a-z]?|d\d{3,}|r_[A-Za-z0-9_]+|w\d{3,})\b", formula)
+    ids = [i for i in ids if is_dossier_id(i)]
+    if not ids:
+        return f
+    try:
+        rows, missing = lookup_rows(ctx, ids)
+    except Exception:  # noqa: BLE001  a finding is still returned when the dossier cannot be read
+        return f
+    out = dict(f, cited_facts=rows, cited_missing=missing)
+    try:
+        from smart_human.agent.tools.t6_propose.checks import newer_values
+        newer = newer_values(ctx, ids)
+    except Exception:  # noqa: BLE001
+        newer = []
+    if newer:
+        out["newer_values"] = newer
+    return out
 
 
 # verdict -> the finding's status after the audit (00_SYSTEM §5.6 statuses). fix keeps it proposed, with the fix to apply.
@@ -340,7 +366,9 @@ def submit_verdict(ctx, args):
     if args["verdict"] not in VERDICTS:
         raise ToolError("bad_input", f"verdict must be one of {', '.join(VERDICTS)}")
     if args["verdict"] == "fix" and not str(args.get("fix") or "").strip():
-        raise ToolError("missing_input", "a fix verdict needs the fix in words")
+        if not str(args.get("reason") or "").strip():
+            raise ToolError("missing_input", "a fix verdict needs the fix in words")
+        args["fix"] = str(args["reason"])   # the reason already says what to change: do not lose the whole verdict
     code = str(args.get("reason_code") or "").strip()
     if args["verdict"] == "hold" and code not in HOLD_CODES:
         raise ToolError("bad_input", f"hold needs reason_code in {', '.join(HOLD_CODES)}")

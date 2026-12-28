@@ -296,7 +296,9 @@ def review_when_audited(ctx):
     the same each time, so two verdicts landing together send one review."""
     from smart_human.agent.service import active
     from smart_human.agent.trigger import request_body, send_request
-    if any(f.get("status") == "proposed" and not f.get("verification") for f in ctx.rows("findings.jsonl")):
+    # Findings routed note are not audited (only send is), so they must not hold the review back.
+    if any(f.get("status") == "proposed" and not f.get("verification") and f.get("route") != "note"
+           for f in ctx.rows("findings.jsonl")):
         return None
     ptr = active.read(ctx.runs, ctx.run.user_id) or {}
     if ptr.get("context_id") == ctx.run.run_id and ptr.get("status") != "ready":

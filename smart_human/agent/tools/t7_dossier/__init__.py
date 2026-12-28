@@ -85,6 +85,22 @@ def _lookup(ctx, ident):
     return None
 
 
+DOSSIER_ID = re.compile(r"^(?:f\d{3,}[a-z]?|d\d{3,}|r_[A-Za-z0-9_]+|w\d{3,})$")
+
+
+def is_dossier_id(ident):
+    return bool(DOSSIER_ID.match(str(ident or "").strip()))
+
+
+def lookup_rows(ctx, ids, limit=40):
+    """(rows, missing) for dossier ids: any tool that is handed f####/d###/r_*/w### ids can read them."""
+    rows, missing = [], []
+    for i in list(dict.fromkeys(str(x).strip() for x in ids or []))[:limit]:
+        row = _lookup(ctx, i) if _dossier(ctx) or i.startswith(("r_", "w")) else None
+        (rows if row else missing).append(row or i)
+    return rows, missing
+
+
 def dossier_facts(ctx, args):
     d = _dossier(ctx)
     if not d:
@@ -155,7 +171,7 @@ def dossier_ledger(ctx, args):
     facts = d["facts"]
     present = {r.get("section") for r in facts.rows}
     if not (present & set(ALL_LEDGER)):
-        return tool_error("no_ledger", "the profile has none of the ledger, cash flow, spending, obligations, income or balance sections")
+        return tool_error("no_ledger", "the profile has none of the ledger, cash flow, spending, obligations, income or balance sections; do not call this tool again for this person: search the raw messages and emails with t1_search instead")
     section = args.get("section")
     allowed = set(ALL_LEDGER)
     if section:
@@ -163,7 +179,7 @@ def dossier_ledger(ctx, args):
             return tool_error("no_ledger", f"section must be one of {', '.join(LEDGER_SECTIONS)}")
         allowed = set(LEDGER_SECTIONS[section])
         if not (present & allowed):
-            return tool_error("no_ledger", f"the profile has no {section} section")
+            return tool_error("no_ledger", f"the profile has no {section} section; search the raw messages and emails with t1_search instead")
     hits = [r for r in facts.search(str(args.get("search") or ""), limit=60) if r.get("section") in allowed]
     return dict(facts=[_fact_row(r) for r in hits[:30]], truncated=len(hits) > 30)
 
@@ -222,6 +238,38 @@ def _calc_warnings(ctx, formula, inputs, period):
     return warnings
 
 
+ALLOWED_COUNTS = frozenset(list(range(1, 13)) + [100])
+
+
+def same_value_ids(ctx, values, per=3):
+    """{literal: [ids]} for public values, derived values and facts whose number equals a literal typed into a
+    formula (a rate typed as 15.42 or 0.1542 matches a derived 15.42): the id the formula should use."""
+    cands = []
+    ref = (ctx.assets.json("reference.json") or {}).get("values") or {}
+    for k, v in ref.items():
+        n = v.get("value") if isinstance(v, dict) else v
+        if isinstance(n, (int, float)) and not isinstance(n, bool):
+            cands.append((k, float(n)))
+    d = _dossier(ctx)
+    if d:
+        derived = d.get("derived")
+        for row in (derived.rows if derived else []):
+            n = row.get("value")
+            if isinstance(n, (int, float)) and not isinstance(n, bool):
+                cands.append((row.get("did"), float(n)))
+        for row in d["facts"].rows:
+            n = row.get("number")
+            if isinstance(n, (int, float)) and not isinstance(n, bool):
+                cands.append((row.get("fid"), float(n)))
+    out = {}
+    for c in dict.fromkeys(values):
+        want = {round(float(c), 4), round(float(c) * 100, 4)}
+        ids = [i for i, n in cands if i and round(n, 4) in want]
+        if ids:
+            out[c] = list(dict.fromkeys(ids))[:per]
+    return out
+
+
 def dossier_calc(ctx, args):
     d = _dossier(ctx)
     if not d:
@@ -237,11 +285,21 @@ def dossier_calc(ctx, args):
     bad = _bad_functions(formula)
     if bad:
         return tool_error("bad_function", f"functions allowed: {', '.join(FUNCS_OK)}; not {', '.join(bad)}")
-    constants = _bare_constants(formula) or []
-    allowed_bare = {12, 12.0, 100, 100.0} if period else set()
-    bare = [c for c in constants if c not in allowed_bare]
+    from smart_human.agent.tools.t6_propose.checks import bare_literals
+    bare = bare_literals(formula, period)
     if bare:
-        return tool_error("bare_constant", "every number must come from an id; 12 and 100 are allowed only with period set")
+        if not period and all(c in ALLOWED_COUNTS for c in bare) and bare_literals(formula, "per_year") == []:
+            return tool_error("bare_constant", "a whole number 1 to 12 (months) or 100 is allowed only with period "
+                              "set: call again with the same formula and period per_month, per_year or one_time")
+        shown = ", ".join(str(c) for c in list(dict.fromkeys(bare))[:6])
+        hints = same_value_ids(ctx, bare)
+        hint = (" Ids that hold these values: " + "; ".join(f"{c} is {', '.join(ids)}" for c, ids in hints.items())
+                + ".") if hints else ""
+        return tool_error("bare_constant", f"these numbers are not from an id: {shown}. Replace each with the fact id "
+                          "(dossier_facts), derived id (d###) or public value id (dossier_reference) it comes from; "
+                          "a whole number 1 to 12 (months) or 100 is allowed only as a multiplier or divisor, with period set. "
+                          "A rate or price that is not in the data needs a public value id (dossier_reference) or a "
+                          "w### from t4_lookup." + hint)
     unknown, empty = [], []
 
     def resolve(ident):

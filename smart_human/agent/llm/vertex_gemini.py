@@ -156,6 +156,7 @@ class GeminiProvider(Provider):
         calls = [dict(id=p["functionCall"].get("id") or f"c{i}", name=p["functionCall"]["name"], args=p["functionCall"].get("args") or {})
                  for i, p in enumerate(parts) if p.get("functionCall")]
         usage, cost = self._usage(js, model)
+        usage = dict(usage or {}, finish=cand.get("finishReason") or "")
         return Response(text=text, calls=calls, usage=usage, cost=cost, raw=dict(content, role="model"), model=model)
 
     def search(self, system, question, model=None, thinking="low"):

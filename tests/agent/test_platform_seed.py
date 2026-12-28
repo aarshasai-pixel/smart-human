@@ -115,7 +115,7 @@ def test_card_adapter_strips_worker_protocol():
     assert '"action": "tools"' not in text and '"action": "final"' not in text
     assert "native function calling" in text
     assert "dossier_timeline" in text and "dossier_calc" in text
-    assert "t6_propose_finding" in text and "cards_submit" in text
+    assert "t6_propose_finding" not in text and "cards_submit" in text and "t6_rejected" in text
     assert "Submitted" in text
 
 
