@@ -1,0 +1,16 @@
+.gcloudignore
+.git
+.gitignore
+.venv
+.pytest_cache
+clients
+docs
+tests
+runs
+data
+**/__pycache__
+**/*.pyc
+*.db
+.local
+.env
+**/.env
